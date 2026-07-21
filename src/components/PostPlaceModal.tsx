@@ -12,18 +12,32 @@ type Props = {
 export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [address, setAddress] = useState("");
   const [placeType, setPlaceType] = useState("outdoor");
-  const [lat, setLat] = useState(userPos?.lat?.toFixed(6) ?? "");
-  const [lng, setLng] = useState(userPos?.lng?.toFixed(6) ?? "");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
+    userPos,
+  );
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (userPos) {
-      setLat(userPos.lat.toFixed(6));
-      setLng(userPos.lng.toFixed(6));
-    }
+    if (userPos) setCoords(userPos);
+  }, [userPos]);
+
+  useEffect(() => {
+    if (userPos || !navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+      },
+      () => {
+        setError("位置情報の取得に失敗しました");
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
   }, [userPos]);
 
   const useCurrent = () => {
@@ -31,18 +45,27 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
       setError("位置情報が使えません");
       return;
     }
+    setLocating(true);
+    setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLng(pos.coords.longitude.toFixed(6));
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
       },
-      () => setError("位置情報の取得に失敗しました"),
+      () => {
+        setError("位置情報の取得に失敗しました");
+        setLocating(false);
+      },
       { enableHighAccuracy: true },
     );
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!coords) {
+      setError("現在地を取得してから投稿してください");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -52,10 +75,9 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
         body: JSON.stringify({
           title,
           description: description || null,
-          address: address || null,
           placeType,
-          latitude: Number(lat),
-          longitude: Number(lng),
+          latitude: coords.lat,
+          longitude: coords.lng,
         }),
       });
       const data = await res.json();
@@ -124,49 +146,26 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
             />
           </label>
 
-          <label className="block text-xs text-[var(--muted)]">
-            住所（任意）
-            <input
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="mt-1 w-full rounded-md border border-black/10 bg-white/70 px-3 py-2 text-sm outline-none"
-            />
-          </label>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block text-xs text-[var(--muted)]">
-              緯度
-              <input
-                required
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="mt-1 w-full rounded-md border border-black/10 bg-white/70 px-3 py-2 text-sm outline-none"
-              />
-            </label>
-            <label className="block text-xs text-[var(--muted)]">
-              経度
-              <input
-                required
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                className="mt-1 w-full rounded-md border border-black/10 bg-white/70 px-3 py-2 text-sm outline-none"
-              />
-            </label>
+          <div className="rounded-md bg-black/5 px-3 py-2 text-xs text-[var(--muted)]">
+            {locating
+              ? "現在地を取得中…"
+              : coords
+                ? "位置: 現在地を使用"
+                : "位置未取得"}
+            <button
+              type="button"
+              onClick={useCurrent}
+              className="ml-2 text-[var(--accent)] underline"
+            >
+              再取得
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={useCurrent}
-            className="text-xs text-[var(--accent)] underline"
-          >
-            現在地を使う
-          </button>
 
           {error && <p className="text-xs text-red-700">{error}</p>}
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !coords}
             className="w-full rounded-md bg-[var(--accent)] py-2.5 text-sm font-medium text-white disabled:opacity-60"
           >
             {busy ? "投稿中…" : "投稿する"}

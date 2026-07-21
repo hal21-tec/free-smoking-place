@@ -33,10 +33,6 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "喫煙所が見つかりません" }, { status: 404 });
   }
 
-  if (place.authorId === session.user.id) {
-    return NextResponse.json({ error: "自分の投稿にはチェックインできません" }, { status: 400 });
-  }
-
   const existing = await prisma.checkIn.findUnique({
     where: {
       userId_placeId: { userId: session.user.id, placeId },
@@ -61,6 +57,8 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
+  const isOwnPlace = place.authorId === session.user.id;
+
   await prisma.$transaction(async (tx) => {
     await tx.checkIn.create({
       data: {
@@ -73,12 +71,15 @@ export async function POST(req: Request, { params }: Params) {
     });
 
     await grantPoints(tx, session.user.id, POINTS.CHECKIN_SELF, "checkin_self");
-    await grantPoints(
-      tx,
-      place.authorId,
-      POINTS.CHECKIN_RECEIVED,
-      "checkin_received",
-    );
+    // Author bonus only when someone else checks in
+    if (!isOwnPlace) {
+      await grantPoints(
+        tx,
+        place.authorId,
+        POINTS.CHECKIN_RECEIVED,
+        "checkin_received",
+      );
+    }
   });
 
   const updated = await prisma.smokingPlace.findUniqueOrThrow({
@@ -95,6 +96,6 @@ export async function POST(req: Request, { params }: Params) {
   return NextResponse.json({
     place: toPlaceDto(updated, session.user.id),
     pointsGained: POINTS.CHECKIN_SELF,
-    authorPointsGained: POINTS.CHECKIN_RECEIVED,
+    authorPointsGained: isOwnPlace ? 0 : POINTS.CHECKIN_RECEIVED,
   });
 }

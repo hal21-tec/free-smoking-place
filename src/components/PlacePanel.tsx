@@ -68,10 +68,6 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
       setMsg("ログインが必要です");
       return;
     }
-    if (isMine) {
-      setMsg("自分の投稿にはチェックインできません");
-      return;
-    }
     if (place.checkedInByMe) {
       setMsg("すでにチェックイン済みです");
       return;
@@ -157,7 +153,6 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
           </p>
           <p className="text-xs text-[var(--muted)]">
             {TYPE_LABEL[place.placeType] ?? place.placeType}
-            {place.address ? ` · ${place.address}` : ""}
           </p>
         </div>
         <button
@@ -187,8 +182,8 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
         <span className="text-xs text-[var(--muted)]">チェックイン {place.checkInCount}</span>
       </div>
 
-      {!isMine && (
-        <div className="mb-3 grid grid-cols-2 gap-2">
+      <div className={`mb-3 grid gap-2 ${isMine ? "grid-cols-1" : "grid-cols-2"}`}>
+        {!isMine && (
           <button
             type="button"
             disabled={busy}
@@ -201,23 +196,24 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
           >
             {place.likedByMe ? "いいね済" : "いいね"}
           </button>
-          <button
-            type="button"
-            disabled={busy || place.checkedInByMe}
-            onClick={checkIn}
-            className={`min-h-11 rounded-md px-3 py-2 text-sm ${
-              place.checkedInByMe
-                ? "bg-[var(--accent)] text-white"
-                : "bg-black/10 text-[var(--ink)]"
-            }`}
-          >
-            {place.checkedInByMe ? "登録済" : "チェックイン"}
-          </button>
-          <p className="col-span-2 text-[10px] text-[var(--muted)]">
-            チェックイン: 半径{SCAN_RADIUS_M}m以内 · 自分+1pt / 投稿主+50pt · いいねで投稿主+50pt
-          </p>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          disabled={busy || place.checkedInByMe}
+          onClick={checkIn}
+          className={`min-h-11 rounded-md px-3 py-2 text-sm ${
+            place.checkedInByMe
+              ? "bg-[var(--accent)] text-white"
+              : "bg-black/10 text-[var(--ink)]"
+          }`}
+        >
+          {place.checkedInByMe ? "登録済" : "チェックイン"}
+        </button>
+        <p className={`${isMine ? "" : "col-span-2"} text-[10px] text-[var(--muted)]`}>
+          チェックイン: 半径{SCAN_RADIUS_M}m以内 · +1pt
+          {!isMine ? " · 投稿主+50pt · いいねで投稿主+50pt" : "（自分の投稿）"}
+        </p>
+      </div>
 
       {!isMine && (
         <div className="space-y-2 border-t border-black/5 pt-3">
