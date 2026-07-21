@@ -50,7 +50,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     async jwt({ token, user }) {
-      // Only hit DB on login — every request was slow over the phone tunnel
+      // Only hit DB on login — avoid extra latency on every request
       if (user) {
         token.sub = user.id;
         token.name = user.name;

@@ -1,33 +1,46 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { APIProvider, Map, Marker, useMap } from "@vis.gl/react-google-maps";
 import { useSession } from "next-auth/react";
 import type { PlaceDto } from "@/lib/places";
+import { markerHex } from "@/lib/points";
 import { PlacePanel } from "./PlacePanel";
 import { PostPlaceModal } from "./PostPlaceModal";
 import { ScanButton, type ScanHit } from "./ScanButton";
 import { TopBar } from "./TopBar";
 
-const LeafletMapCanvas = dynamic(
-  () => import("./LeafletMapCanvas").then((m) => m.LeafletMapCanvas),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full items-center justify-center bg-[#d6d0c4] text-sm text-[var(--muted)]">
-        地図を準備中…
-      </div>
-    ),
-  },
-);
-
 const DEFAULT_CENTER = { lat: 32.88888, lng: 130.8539 };
 
+function circleIcon(color: string, opts?: { scale?: number; mine?: boolean }) {
+  const scale = opts?.scale ?? 1;
+  const mine = opts?.mine ?? false;
+  const size = Math.round((mine ? 30 : 22) * scale);
+  const r = mine ? 7 : 8;
+  const ring = mine
+    ? `<circle cx="15" cy="15" r="13" fill="none" stroke="#1c1a17" stroke-width="3"/>
+       <circle cx="15" cy="15" r="13" fill="none" stroke="#f5d76e" stroke-width="2"/>`
+    : "";
+  const vb = mine ? 30 : 22;
+  const c = mine ? 15 : 11;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}">
+    ${ring}
+    <circle cx="${c}" cy="${c}" r="${r}" fill="${color}" stroke="#fff" stroke-width="2"/>
+  </svg>`;
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: { width: size, height: size },
+    anchor: { x: size / 2, y: size / 2 },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
+}
+
 type Props = {
+  apiKey: string;
   initialPlaces: PlaceDto[];
 };
 
-export function MapApp({ initialPlaces }: Props) {
+export function MapApp({ apiKey, initialPlaces }: Props) {
   const { data: session } = useSession();
   const myId = session?.user?.id ?? null;
 
@@ -35,8 +48,7 @@ export function MapApp({ initialPlaces }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [userPos, setUserPos] = useState<{ lat: number; lng: number } | null>(null);
   const [center, setCenter] = useState(DEFAULT_CENTER);
-  const [zoom, setZoom] = useState(14);
-  const [focusNonce, setFocusNonce] = useState(0);
+  const [focusZoom, setFocusZoom] = useState<number | null>(null);
   const [postOpen, setPostOpen] = useState(false);
   const [postLatLng, setPostLatLng] = useState<{ lat: number; lng: number } | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{ lat: number; lng: number } | null>(null);
@@ -49,14 +61,8 @@ export function MapApp({ initialPlaces }: Props) {
     () => places.find((p) => p.id === selectedId) ?? null,
     [places, selectedId],
   );
-  const nearestThree = useMemo(() => scanHits.slice(0, 3), [scanHits]);
-  const scanHitIds = useMemo(() => scanHits.map((h) => h.place.id), [scanHits]);
 
-  const focusOn = useCallback((lat: number, lng: number, z = 16) => {
-    setCenter({ lat, lng });
-    setZoom(z);
-    setFocusNonce((n) => n + 1);
-  }, []);
+  const nearestThree = useMemo(() => scanHits.slice(0, 3), [scanHits]);
 
   const refresh = useCallback(async () => {
     try {
@@ -64,24 +70,34 @@ export function MapApp({ initialPlaces }: Props) {
       const data = await res.json();
       if (Array.isArray(data.places)) setPlaces(data.places);
     } catch {
-      /* keep */
+      /* keep current */
     }
   }, []);
+
+  const applyPosition = useCallback(
+    (pos: GeolocationPosition, pan: boolean) => {
+      const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      setUserPos(next);
+      if (pan) {
+        setCenter(next);
+        setFocusZoom(15);
+      }
+    },
+    [],
+  );
 
   const goToCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) return;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setUserPos(next);
-        focusOn(next.lat, next.lng, 15);
+        applyPosition(pos, true);
         setLocating(false);
       },
       () => setLocating(false),
       { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 },
     );
-  }, [focusOn]);
+  }, [applyPosition]);
 
   useEffect(() => {
     const t = window.setTimeout(goToCurrentLocation, 400);
@@ -98,163 +114,369 @@ export function MapApp({ initialPlaces }: Props) {
     });
   };
 
-  return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#d6d0c4]">
-      <TopBar
-        onPost={() => {
-          setPostLatLng(userPos);
-          setPostOpen(true);
-        }}
-        placeCount={places.length}
-        loading={false}
-      />
+  const openPostAt = (lat: number, lng: number) => {
+    setPendingAdd(null);
+    setPostLatLng({ lat, lng });
+    setPostOpen(true);
+  };
 
-      <div className="absolute inset-0 z-0">
-        <LeafletMapCanvas
-          center={center}
-          zoom={zoom}
-          focusNonce={focusNonce}
-          userPos={userPos}
-          places={places}
-          selectedId={selectedId}
-          scanHitIds={scanHitIds}
-          myUserId={myId}
-          onSelect={(id) => {
-            setSelectedId(id);
-            setListOpen(false);
-          }}
-          onLongPress={(lat, lng) => setPendingAdd({ lat, lng })}
-        />
+  if (!apiKey) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-4 text-center">
+        Google Maps API キー未設定
       </div>
+    );
+  }
 
-      <button
-        type="button"
-        onClick={goToCurrentLocation}
-        disabled={locating}
-        className="absolute right-3 top-20 z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
-        aria-label="現在地"
-      >
-        {locating ? "…" : "◎"}
-      </button>
+  return (
+    <APIProvider apiKey={apiKey}>
+      <div className="relative h-[100dvh] w-full overflow-hidden bg-[#d6d0c4]">
+        <TopBar
+          onPost={() => {
+            setPostLatLng(userPos);
+            setPostOpen(true);
+          }}
+          placeCount={places.length}
+          loading={false}
+        />
 
-      {listOpen && nearestThree.length > 0 && (
-        <div className="absolute left-3 right-3 top-20 z-30 max-h-[42vh] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold">近いスポット（最大3件）</p>
-            <button
-              type="button"
-              onClick={() => setListOpen(false)}
-              className="flex h-11 w-11 items-center justify-center rounded-md bg-black/10 text-lg"
-              aria-label="閉じる"
-            >
-              ✕
-            </button>
-          </div>
-          <ul className="space-y-1.5">
-            {nearestThree.map((h) => (
-              <li key={h.place.id}>
-                <button
-                  type="button"
+        <div className="absolute inset-0 z-0">
+          <Map
+            defaultCenter={center}
+            defaultZoom={14}
+            gestureHandling="greedy"
+            disableDefaultUI={false}
+            style={{ width: "100%", height: "100%" }}
+            className="h-full w-full"
+          >
+            <MapController center={center} focusZoom={focusZoom} setFocusZoom={setFocusZoom} />
+            <LongPressCatcher
+              onLongPress={(lat, lng) => setPendingAdd({ lat, lng })}
+            />
+
+            {userPos && (
+              <Marker
+                position={userPos}
+                title="現在地"
+                zIndex={1000}
+                icon={userLocationIcon()}
+              />
+            )}
+
+            {places.map((place) => {
+              const mine = myId != null && place.author.id === myId;
+              return (
+                <Marker
+                  key={place.id}
+                  position={{ lat: place.latitude, lng: place.longitude }}
+                  title={place.title}
+                  zIndex={mine ? 900 : 100}
                   onClick={() => {
-                    setSelectedId(h.place.id);
-                    focusOn(h.place.latitude, h.place.longitude, 17);
+                    setSelectedId(place.id);
+                    setListOpen(false);
                   }}
-                  className={`w-full rounded-md px-3 py-2.5 text-left text-sm ${
-                    selectedId === h.place.id
-                      ? "bg-[var(--accent)] text-white"
-                      : "bg-black/5"
-                  }`}
-                >
-                  <span className="font-medium">{h.place.title}</span>
-                  <span className="mt-0.5 block text-[11px] opacity-80">
-                    {h.distanceM}m · 投稿 {h.place.author.name}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  icon={circleIcon(markerHex(place.color), {
+                    scale:
+                      selectedId === place.id ||
+                      scanHits.some((h) => h.place.id === place.id)
+                        ? 1.2
+                        : 1,
+                    mine,
+                  })}
+                />
+              );
+            })}
+          </Map>
         </div>
-      )}
 
-      {pendingAdd && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-sm rounded-lg bg-[var(--panel)] p-4 shadow-2xl">
-            <p className="text-base font-semibold">スポット追加しますか？</p>
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              長押しした位置に喫煙所を登録します
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={goToCurrentLocation}
+          disabled={locating}
+          className="absolute right-3 top-20 z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
+          aria-label="現在地"
+        >
+          {locating ? "…" : "◎"}
+        </button>
+
+        {/* Scan result list: nearest 3 only */}
+        {listOpen && nearestThree.length > 0 && (
+          <div className="absolute left-3 right-3 top-20 z-30 max-h-[42vh] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[var(--ink)]">近いスポット（最大3件）</p>
               <button
                 type="button"
-                onClick={() => setPendingAdd(null)}
-                className="min-h-12 rounded-md bg-black/10 text-sm"
+                onClick={() => setListOpen(false)}
+                className="min-h-10 min-w-10 rounded-md bg-black/10 text-lg text-[var(--ink)]"
+                aria-label="一覧を閉じる"
               >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPostLatLng(pendingAdd);
-                  setPendingAdd(null);
-                  setPostOpen(true);
-                }}
-                className="min-h-12 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
-              >
-                追加
+                ✕
               </button>
             </div>
+            <ul className="space-y-1.5">
+              {nearestThree.map((h) => (
+                <li key={h.place.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(h.place.id);
+                      setCenter({ lat: h.place.latitude, lng: h.place.longitude });
+                      setFocusZoom(17);
+                    }}
+                    className={`w-full rounded-md px-3 py-2.5 text-left text-sm ${
+                      selectedId === h.place.id
+                        ? "bg-[var(--accent)] text-white"
+                        : "bg-black/5 text-[var(--ink)]"
+                    }`}
+                  >
+                    <span className="font-medium">{h.place.title}</span>
+                    <span className="mt-0.5 block text-[11px] opacity-80">
+                      {h.distanceM}m · 投稿 {h.place.author.name}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Long-press confirm */}
+        {pendingAdd && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-4">
+            <div className="w-full max-w-sm rounded-lg bg-[var(--panel)] p-4 shadow-2xl">
+              <p className="text-base font-semibold text-[var(--ink)]">
+                スポット追加しますか？
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                長押しした位置に喫煙所を登録します
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingAdd(null)}
+                  className="min-h-12 rounded-md bg-black/10 text-sm"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPostAt(pendingAdd.lat, pendingAdd.lng)}
+                  className="min-h-12 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
+                >
+                  追加
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-2">
+            {error && (
+              <p className="rounded-md bg-red-900/80 px-3 py-2 text-sm text-white">{error}</p>
+            )}
+            <ScanButton
+              loggedIn={!!session?.user}
+              onHits={(hits) => {
+                setScanHits(hits);
+                setListOpen(hits.length > 0);
+                if (hits[0]) {
+                  setSelectedId(hits[0].place.id);
+                  setCenter({
+                    lat: hits[0].place.latitude,
+                    lng: hits[0].place.longitude,
+                  });
+                  setFocusZoom(16);
+                }
+                void refresh();
+              }}
+              onError={setError}
+            />
+            <p className="text-center text-[10px] text-white/90 drop-shadow">
+              地図を長押しでスポット追加 · ピンをタップで詳細／いいね
+            </p>
+            {selected && (
+              <PlacePanel
+                place={selected}
+                isMine={myId != null && selected.author.id === myId}
+                onClose={() => setSelectedId(null)}
+                onUpdated={upsertPlace}
+              />
+            )}
           </div>
         </div>
-      )}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-2">
-          {error && (
-            <p className="rounded-md bg-red-900/80 px-3 py-2 text-sm text-white">{error}</p>
-          )}
-          <ScanButton
-            loggedIn={!!session?.user}
-            onHits={(hits) => {
-              setScanHits(hits);
-              setListOpen(hits.length > 0);
-              if (hits[0]) {
-                setSelectedId(hits[0].place.id);
-                focusOn(hits[0].place.latitude, hits[0].place.longitude, 16);
-              }
-              void refresh();
+        {postOpen && (
+          <PostPlaceModal
+            userPos={postLatLng ?? userPos}
+            onClose={() => {
+              setPostOpen(false);
+              setPostLatLng(null);
             }}
-            onError={setError}
+            onCreated={(place) => {
+              upsertPlace(place);
+              setSelectedId(place.id);
+              setCenter({ lat: place.latitude, lng: place.longitude });
+              setPostOpen(false);
+              setPostLatLng(null);
+            }}
           />
-          <p className="text-center text-[10px] text-white drop-shadow">
-            長押しで追加 · ピンタップで詳細／いいね（OSM地図）
-          </p>
-          {selected && (
-            <PlacePanel
-              place={selected}
-              isMine={myId != null && selected.author.id === myId}
-              onClose={() => setSelectedId(null)}
-              onUpdated={upsertPlace}
-            />
-          )}
-        </div>
+        )}
       </div>
-
-      {postOpen && (
-        <PostPlaceModal
-          userPos={postLatLng ?? userPos}
-          onClose={() => {
-            setPostOpen(false);
-            setPostLatLng(null);
-          }}
-          onCreated={(place) => {
-            upsertPlace(place);
-            setSelectedId(place.id);
-            focusOn(place.latitude, place.longitude, 16);
-            setPostOpen(false);
-            setPostLatLng(null);
-          }}
-        />
-      )}
-    </div>
+    </APIProvider>
   );
+}
+
+function LongPressCatcher({
+  onLongPress,
+}: {
+  onLongPress: (lat: number, lng: number) => void;
+}) {
+  const map = useMap();
+  const onLongPressRef = useRef(onLongPress);
+  onLongPressRef.current = onLongPress;
+
+  useEffect(() => {
+    if (!map) return;
+    const div = map.getDiv();
+    let timer: number | undefined;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+
+    const clear = () => {
+      if (timer != null) window.clearTimeout(timer);
+      timer = undefined;
+    };
+
+    const pixelToLatLng = (x: number, y: number) => {
+      const bounds = map.getBounds();
+      const projection = map.getProjection();
+      const zoom = map.getZoom();
+      if (!bounds || !projection || zoom == null) return null;
+      const ne = bounds.getNorthEast();
+      const sw = bounds.getSouthWest();
+      const topRight = projection.fromLatLngToPoint(ne);
+      const bottomLeft = projection.fromLatLngToPoint(sw);
+      if (!topRight || !bottomLeft) return null;
+      const scale = Math.pow(2, zoom);
+      const worldPoint = new google.maps.Point(
+        bottomLeft.x + (x / div.offsetWidth) * (topRight.x - bottomLeft.x),
+        topRight.y + (y / div.offsetHeight) * (bottomLeft.y - topRight.y),
+      );
+      // fromPointToLatLng uses world coords at zoom 0
+      const latLng = projection.fromPointToLatLng(
+        new google.maps.Point(worldPoint.x, worldPoint.y),
+      );
+      // Fix: use proper container pixel conversion via OverlayView
+      return latLng;
+    };
+
+    // More reliable: OverlayView projection
+    const overlay = new google.maps.OverlayView();
+    overlay.onAdd = function onAdd() {};
+    overlay.draw = function draw() {};
+    overlay.onRemove = function onRemove() {};
+    overlay.setMap(map);
+
+    const toLatLng = (clientX: number, clientY: number) => {
+      const rect = div.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const proj = overlay.getProjection();
+      if (!proj) {
+        // fallback rough
+        const ll = pixelToLatLng(x, y);
+        return ll ? { lat: ll.lat(), lng: ll.lng() } : null;
+      }
+      const ll = proj.fromContainerPixelToLatLng(new google.maps.Point(x, y));
+      return ll ? { lat: ll.lat(), lng: ll.lng() } : null;
+    };
+
+    const onStart = (clientX: number, clientY: number) => {
+      moved = false;
+      startX = clientX;
+      startY = clientY;
+      clear();
+      timer = window.setTimeout(() => {
+        if (moved) return;
+        const ll = toLatLng(clientX, clientY);
+        if (ll) onLongPressRef.current(ll.lat, ll.lng);
+      }, 650);
+    };
+
+    const onMove = (clientX: number, clientY: number) => {
+      if (Math.abs(clientX - startX) > 12 || Math.abs(clientY - startY) > 12) {
+        moved = true;
+        clear();
+      }
+    };
+
+    const touchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      onStart(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const touchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      onMove(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const mouseDown = (e: MouseEvent) => onStart(e.clientX, e.clientY);
+    const mouseMove = (e: MouseEvent) => onMove(e.clientX, e.clientY);
+
+    div.addEventListener("touchstart", touchStart, { passive: true });
+    div.addEventListener("touchmove", touchMove, { passive: true });
+    div.addEventListener("touchend", clear);
+    div.addEventListener("touchcancel", clear);
+    div.addEventListener("mousedown", mouseDown);
+    div.addEventListener("mousemove", mouseMove);
+    div.addEventListener("mouseup", clear);
+    div.addEventListener("mouseleave", clear);
+
+    return () => {
+      clear();
+      overlay.setMap(null);
+      div.removeEventListener("touchstart", touchStart);
+      div.removeEventListener("touchmove", touchMove);
+      div.removeEventListener("touchend", clear);
+      div.removeEventListener("touchcancel", clear);
+      div.removeEventListener("mousedown", mouseDown);
+      div.removeEventListener("mousemove", mouseMove);
+      div.removeEventListener("mouseup", clear);
+      div.removeEventListener("mouseleave", clear);
+    };
+  }, [map]);
+
+  return null;
+}
+
+function MapController({
+  center,
+  focusZoom,
+  setFocusZoom,
+}: {
+  center: { lat: number; lng: number };
+  focusZoom: number | null;
+  setFocusZoom: (z: number | null) => void;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    map.panTo(center);
+  }, [map, center]);
+  useEffect(() => {
+    if (!map || focusZoom == null) return;
+    map.setZoom(focusZoom);
+    setFocusZoom(null);
+  }, [map, focusZoom, setFocusZoom]);
+  return null;
+}
+
+function userLocationIcon() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="#3b82f6" fill-opacity="0.2"/><circle cx="14" cy="14" r="7" fill="#3b82f6" stroke="#fff" stroke-width="3"/></svg>`;
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: { width: 28, height: 28 },
+    anchor: { x: 14, y: 14 },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
 }

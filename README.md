@@ -2,11 +2,12 @@
 
 ユーザー投稿型の喫煙所マップ。広告なし。ポイントが貯まるとサブスク無料。
 
-**インターネット公開（スマホどこからでも）:** 詳しい手順は [DEPLOY.md](./DEPLOY.md)（GitHub → Turso → Vercel）
+**インターネット公開:** [DEPLOY.md](./DEPLOY.md)（GitHub → Turso → Vercel）  
+公開URL例: https://free-smoking-place.vercel.app
 
-## できること（ローカル）
+## できること
 
-- 地図で喫煙所表示（評価で色分け：緑=高評価）※現状 OpenStreetMap
+- Google Maps で喫煙所表示（評価で色分け：緑=高評価）
 - 投稿 / レビュー / いいね
 - 付近スキャン → ヒットした投稿者にポイント
 - ポイントが閾値（デフォルト100）に達するとサブスク無料
@@ -18,7 +19,7 @@
 | フロント / API | Next.js 16（本番は Vercel） |
 | DB | ローカル SQLite / 本番 Turso（libsql）+ Prisma 7 |
 | 認証 | Auth.js（ユーザー名+パスワード） |
-| 地図 | Leaflet + OpenStreetMap（無料） |
+| 地図 | Google Maps JavaScript API（毎月 $200 無料枠） |
 
 ## セットアップ
 
@@ -43,7 +44,13 @@ copy .env.example .env
 1. [Google Cloud Console](https://console.cloud.google.com/) でプロジェクト作成
 2. 「Maps JavaScript API」を有効化
 3. 認証情報 → API キーを作成
-4. （推奨）HTTP リファラーを `http://localhost:3000/*` に制限
+4. HTTP リファラー制限（推奨）:
+
+```text
+http://localhost:3000/*
+https://free-smoking-place.vercel.app/*
+https://*.vercel.app/*
+```
 
 ### 3. DB 初期化 + シード
 
@@ -53,10 +60,12 @@ copy .env.example .env
 npm run db:reset
 ```
 
-デモユーザー:
+デモユーザー（本番 Turso にも投入済み）:
 
-- `demo@ashmap.local` / `password`
-- `alice@ashmap.local` / `password`
+- `maki` / `612`
+- `ariyoshi` / `612`
+- `jodai` / `612`
+- `okawara` / `612`
 
 ## 起動（Windows）
 
@@ -71,7 +80,7 @@ exe を作り直す場合:
 powershell -ExecutionPolicy Bypass -File launcher/build.ps1
 ```
 
-### 4. 起動（手動）
+### 手動起動
 
 ```bash
 npm run dev
@@ -79,42 +88,13 @@ npm run dev
 
 [http://localhost:3000](http://localhost:3000)
 
-## 身内デモ（スマホからインターネット経由）
-
-PC をサーバーにして、一時公開 URL（HTTPS）を発行します。
-
-1. Google Cloud の API キー制限（HTTP リファラー）に追加:
-
-```text
-http://localhost:3000/*
-https://*.trycloudflare.com/*
-```
-
-2. プロジェクトでダブルクリック:
-
-`demo-public.bat`
-
-（`デモ公開.bat` でも可）
-
-または:
-
-```bash
-npm run demo:public
-```
-
-3. 表示された `https://xxxx.trycloudflare.com` をスマホで開く（URL はクリップボードにもコピーされます）
-
-4. 終わったらウィンドウで Enter → サーバー停止
-
-注意: デモ中は PC をスリープさせないこと。URL を知っている人は誰でもアクセスできるので、終わったら必ず止めること。
-
-同じ Wi-Fi 内だけならトンネル不要で:
+同じ Wi-Fi 内のスマホから試す場合:
 
 ```bash
 npm run dev:lan
 ```
 
-その後、スマホから `http://<PCのIP>:3000` でアクセス（位置情報は HTTPS でないと動かない端末あり → ネット公開デモなら `demo:public` 推奨）。
+その後 `http://<PCのIP>:3000`（位置情報は HTTPS でないと動かない端末あり → 本番は Vercel の HTTPS を使う）。
 
 ## ポイント仕様
 

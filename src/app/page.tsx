@@ -23,6 +23,7 @@ async function loadPlaces(): Promise<PlaceDto[]> {
 }
 
 export default async function HomePage() {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
   const initialPlaces = await loadPlaces();
-  return <MapApp initialPlaces={initialPlaces} />;
+  return <MapApp apiKey={apiKey} initialPlaces={initialPlaces} />;
 }

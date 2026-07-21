@@ -48,10 +48,6 @@ next-env.d.ts
 
 /src/generated/prisma
 
-# local tunnel binary
-/tools/
-demo-url.txt
-
 # local launchers / backups
 *.exe
 .env.backup

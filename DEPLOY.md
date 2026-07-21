@@ -192,6 +192,7 @@ copy .env.backup .env
 | `DATABASE_AUTH_TOKEN` | Turso のトークン | ②で控えたもの |
 | `AUTH_SECRET` | 長いランダム文字列 | 下の生成方法を参照 |
 | `AUTH_URL` | デプロイ後の URL | 例: `https://free-smoking-place.vercel.app`（後から直しても可） |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Maps API キー | ローカル `.env` と同じキーで可 |
 | `POINTS_FOR_FREE_SUB` | `100` | そのまま |
 
 **AUTH_SECRET の作り方（PowerShell）:**
@@ -249,7 +250,7 @@ Vercel が自動で再デプロイします（GitHub 連携済みの場合）。
 | ログインできない | `AUTH_SECRET` と `AUTH_URL` を設定して Redeploy |
 | DB エラー / テーブルなし | ③の `npm run db:init` を Turso 向けにやり直す |
 | `.env` を push してしまった | GitHub で削除し、Turso トークン・AUTH_SECRET を再発行 |
-| 地図が真っ白 | 現状は OpenStreetMap。位置情報の許可を確認 |
+| 地図が真っ白 | Vercel に `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` があるか、Google の HTTP リファラーに `https://….vercel.app/*` を追加したか確認 |
 
 ---
 
