@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
+import { demoLabel } from "@/lib/demo";
 
 type Props = {
   onPost: () => void;
@@ -59,42 +60,50 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
   const likes = stats?.likesReceived ?? 0;
 
   return (
-    <header className="absolute inset-x-0 top-0 z-30 border-b border-black/10 bg-[var(--panel)]/95 shadow-sm backdrop-blur-sm">
-      <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <div className="min-w-0">
-          <p className="font-[family-name:var(--font-display)] text-[13px] font-semibold tracking-tight text-[var(--ink)] sm:text-sm">
-            free smoking place demo 0.01
+    <header className="relative z-30 w-full shrink-0 border-b border-black/10 bg-[var(--panel)] safe-top">
+      <div className="flex w-full flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-[family-name:var(--font-display)] text-[clamp(0.7rem,2.8vw,0.875rem)] font-semibold leading-snug tracking-tight text-[var(--ink)]">
+            {demoLabel()}
           </p>
           {session?.user ? (
-            <p className="truncate text-[11px] text-[var(--muted)] sm:text-xs">
-              {name} · {points}pt · いいね {likes}
-              <span className="text-[var(--muted)]/70"> · 地図 {placeCount}</span>
+            <p className="mt-0.5 break-words text-[clamp(0.65rem,2.4vw,0.75rem)] leading-snug text-[var(--muted)]">
+              <span className="font-medium text-[var(--ink)]">{name}</span>
+              {" · "}
+              {points.toLocaleString("ja-JP")}pt
+              {" · "}
+              いいね {likes.toLocaleString("ja-JP")}
+              {" · "}
+              喫煙所 {placeCount.toLocaleString("ja-JP")}
             </p>
           ) : (
-            <p className="text-[11px] text-[var(--muted)]">ログインして投稿・チェックイン</p>
+            <p className="mt-0.5 text-[clamp(0.65rem,2.4vw,0.75rem)] text-[var(--muted)]">
+              ログインして投稿・チェックイン · 喫煙所{" "}
+              {placeCount.toLocaleString("ja-JP")}
+            </p>
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:justify-end">
           {session?.user ? (
             <>
               <Link
                 href="/me"
-                className="rounded-md bg-black/5 px-2 py-1.5 text-[11px] text-[var(--ink)]"
+                className="min-h-9 flex-1 rounded-md bg-black/5 px-2 py-2 text-center text-[11px] text-[var(--ink)] sm:flex-none"
               >
                 マイページ
               </Link>
               <button
                 type="button"
                 onClick={onPost}
-                className="rounded-md bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-medium text-white"
+                className="min-h-9 flex-1 rounded-md bg-[var(--accent)] px-2.5 py-2 text-center text-[11px] font-medium text-white sm:flex-none"
               >
                 投稿
               </button>
               <button
                 type="button"
                 onClick={() => signOut({ callbackUrl: "/login" })}
-                className="rounded-md bg-black/5 px-2 py-1.5 text-[11px] text-[var(--muted)]"
+                className="min-h-9 flex-1 rounded-md bg-black/5 px-2 py-2 text-center text-[11px] text-[var(--muted)] sm:flex-none"
               >
                 退出
               </button>
@@ -102,7 +111,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
           ) : (
             <Link
               href="/login"
-              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-white"
+              className="min-h-9 w-full rounded-md bg-[var(--accent)] px-3 py-2 text-center text-[11px] font-medium text-white sm:w-auto"
             >
               ログイン
             </Link>

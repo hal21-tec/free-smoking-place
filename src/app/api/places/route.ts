@@ -17,19 +17,23 @@ const createSchema = z.object({
 
 export async function GET() {
   const session = await auth();
-  const places = await prisma.smokingPlace.findMany({
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: { select: { rating: true, userId: true, comment: true } },
-      likes: { select: { userId: true } },
-      checkIns: { select: { userId: true } },
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const [places, total] = await Promise.all([
+    prisma.smokingPlace.findMany({
+      include: {
+        author: { select: { id: true, name: true } },
+        reviews: { select: { rating: true, userId: true, comment: true } },
+        likes: { select: { userId: true } },
+        checkIns: { select: { userId: true } },
+        _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.smokingPlace.count(),
+  ]);
 
   return NextResponse.json({
+    total,
     places: places.map((p) => toPlaceDto(p, session?.user?.id ?? null)),
   });
 }

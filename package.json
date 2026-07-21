@@ -13,7 +13,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:kumamoto": "tsx prisma/seed-kumamoto.ts",
     "db:seed:users": "tsx prisma/seed-demo-users.ts",
-    "db:reset": "tsx prisma/db-init.ts && tsx prisma/seed.ts && tsx prisma/seed-kumamoto.ts && tsx prisma/seed-demo-users.ts",
+    "db:cleanup:612": "tsx prisma/cleanup-keep-612.ts",
+    "db:reset": "tsx prisma/db-init.ts && tsx prisma/seed-demo-users.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "launcher:build": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1"

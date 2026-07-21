@@ -211,7 +211,7 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
                 : "bg-black/10 text-[var(--ink)]"
             }`}
           >
-            {place.checkedInByMe ? "チェックイン済" : "チェックイン"}
+            {place.checkedInByMe ? "登録済" : "チェックイン"}
           </button>
           <p className="col-span-2 text-[10px] text-[var(--muted)]">
             チェックイン: 半径{SCAN_RADIUS_M}m以内 · 自分+1pt / 投稿主+50pt · いいねで投稿主+50pt

@@ -38,13 +38,17 @@ function circleIcon(color: string, opts?: { scale?: number; mine?: boolean }) {
 type Props = {
   apiKey: string;
   initialPlaces: PlaceDto[];
+  initialTotalPlaces?: number;
 };
 
-export function MapApp({ apiKey, initialPlaces }: Props) {
+export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
   const { data: session } = useSession();
   const myId = session?.user?.id ?? null;
 
   const [places, setPlaces] = useState<PlaceDto[]>(initialPlaces);
+  const [totalPlaces, setTotalPlaces] = useState(
+    initialTotalPlaces ?? initialPlaces.length,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [userPos, setUserPos] = useState<{ lat: number; lng: number } | null>(null);
   const [center, setCenter] = useState(DEFAULT_CENTER);
@@ -70,10 +74,24 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
       const res = await fetch("/api/places", { cache: "no-store" });
       const data = await res.json();
       if (Array.isArray(data.places)) setPlaces(data.places);
+      if (typeof data.total === "number") setTotalPlaces(data.total);
     } catch {
       /* keep current */
     }
   }, []);
+
+  const upsertPlace = (place: PlaceDto) => {
+    setPlaces((prev) => {
+      const idx = prev.findIndex((p) => p.id === place.id);
+      if (idx === -1) {
+        setTotalPlaces((n) => n + 1);
+        return [place, ...prev];
+      }
+      const copy = [...prev];
+      copy[idx] = place;
+      return copy;
+    });
+  };
 
   const applyPosition = useCallback(
     (pos: GeolocationPosition, pan: boolean) => {
@@ -105,16 +123,6 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
     return () => window.clearTimeout(t);
   }, [goToCurrentLocation]);
 
-  const upsertPlace = (place: PlaceDto) => {
-    setPlaces((prev) => {
-      const idx = prev.findIndex((p) => p.id === place.id);
-      if (idx === -1) return [place, ...prev];
-      const copy = [...prev];
-      copy[idx] = place;
-      return copy;
-    });
-  };
-
   const openPostAt = (lat: number, lng: number) => {
     setPendingAdd(null);
     setPostLatLng({ lat, lng });
@@ -131,17 +139,17 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
 
   return (
     <APIProvider apiKey={apiKey}>
-      <div className="relative h-[100dvh] w-full overflow-hidden bg-[#d6d0c4]">
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#d6d0c4]">
         <TopBar
           onPost={() => {
             setPostLatLng(userPos);
             setPostOpen(true);
           }}
-          placeCount={places.length}
+          placeCount={totalPlaces}
           refreshKey={statsKey}
         />
 
-        <div className="absolute inset-0 z-0 pt-[52px]">
+        <div className="relative min-h-0 flex-1">
           <Map
             defaultCenter={center}
             defaultZoom={14}
@@ -188,142 +196,140 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
               );
             })}
           </Map>
-        </div>
 
-        <button
-          type="button"
-          onClick={goToCurrentLocation}
-          disabled={locating}
-          className="absolute right-3 top-[4.25rem] z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
-          aria-label="現在地"
-        >
-          {locating ? "…" : "◎"}
-        </button>
+          <button
+            type="button"
+            onClick={goToCurrentLocation}
+            disabled={locating}
+            className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
+            aria-label="現在地"
+          >
+            {locating ? "…" : "◎"}
+          </button>
 
-        {/* Scan result list: nearest 3 only */}
-        {listOpen && nearestThree.length > 0 && (
-          <div className="absolute left-3 right-3 top-[4.25rem] z-30 max-h-[42vh] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[var(--ink)]">近いスポット（最大3件）</p>
-              <button
-                type="button"
-                onClick={() => setListOpen(false)}
-                className="min-h-10 min-w-10 rounded-md bg-black/10 text-lg text-[var(--ink)]"
-                aria-label="一覧を閉じる"
-              >
-                ✕
-              </button>
-            </div>
-            <ul className="space-y-1.5">
-              {nearestThree.map((h) => (
-                <li key={h.place.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(h.place.id);
-                      setCenter({ lat: h.place.latitude, lng: h.place.longitude });
-                      setFocusZoom(17);
-                    }}
-                    className={`w-full rounded-md px-3 py-2.5 text-left text-sm ${
-                      selectedId === h.place.id
-                        ? "bg-[var(--accent)] text-white"
-                        : "bg-black/5 text-[var(--ink)]"
-                    }`}
-                  >
-                    <span className="font-medium">{h.place.title}</span>
-                    <span className="mt-0.5 block text-[11px] opacity-80">
-                      {h.distanceM}m · 投稿 {h.place.author.name}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Long-press confirm */}
-        {pendingAdd && (
-          <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-4">
-            <div className="w-full max-w-sm rounded-lg bg-[var(--panel)] p-4 shadow-2xl">
-              <p className="text-base font-semibold text-[var(--ink)]">
-                スポット追加しますか？
-              </p>
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                長押しした位置に喫煙所を登録します
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-2">
+          {listOpen && nearestThree.length > 0 && (
+            <div className="absolute left-3 right-3 top-3 z-30 max-h-[min(42vh,20rem)] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[var(--ink)]">近いスポット（最大3件）</p>
                 <button
                   type="button"
-                  onClick={() => setPendingAdd(null)}
-                  className="min-h-12 rounded-md bg-black/10 text-sm"
+                  onClick={() => setListOpen(false)}
+                  className="min-h-10 min-w-10 rounded-md bg-black/10 text-lg text-[var(--ink)]"
+                  aria-label="一覧を閉じる"
                 >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openPostAt(pendingAdd.lat, pendingAdd.lng)}
-                  className="min-h-12 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
-                >
-                  追加
+                  ✕
                 </button>
               </div>
+              <ul className="space-y-1.5">
+                {nearestThree.map((h) => (
+                  <li key={h.place.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(h.place.id);
+                        setCenter({ lat: h.place.latitude, lng: h.place.longitude });
+                        setFocusZoom(17);
+                      }}
+                      className={`w-full rounded-md px-3 py-2.5 text-left text-sm ${
+                        selectedId === h.place.id
+                          ? "bg-[var(--accent)] text-white"
+                          : "bg-black/5 text-[var(--ink)]"
+                      }`}
+                    >
+                      <span className="font-medium">{h.place.title}</span>
+                      <span className="mt-0.5 block text-[11px] opacity-80">
+                        {h.distanceM}m · 投稿 {h.place.author.name}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {pendingAdd && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-4">
+              <div className="w-full max-w-sm rounded-lg bg-[var(--panel)] p-4 shadow-2xl">
+                <p className="text-base font-semibold text-[var(--ink)]">
+                  スポット追加しますか？
+                </p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  長押しした位置に喫煙所を登録します
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingAdd(null)}
+                    className="min-h-12 rounded-md bg-black/10 text-sm"
+                  >
+                    キャンセル
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPostAt(pendingAdd.lat, pendingAdd.lng)}
+                    className="min-h-12 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
+                  >
+                    追加
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-2">
+              {error && (
+                <p className="rounded-md bg-red-900/80 px-3 py-2 text-sm text-white">{error}</p>
+              )}
+              <ScanButton
+                loggedIn={!!session?.user}
+                onHits={(hits) => {
+                  setScanHits(hits);
+                  setListOpen(hits.length > 0);
+                  if (hits[0]) {
+                    setSelectedId(hits[0].place.id);
+                    setCenter({
+                      lat: hits[0].place.latitude,
+                      lng: hits[0].place.longitude,
+                    });
+                    setFocusZoom(16);
+                  }
+                  void refresh();
+                }}
+                onError={setError}
+              />
+              <p className="text-center text-[10px] text-white/90 drop-shadow">
+                地図を長押しでスポット追加 · ピンをタップで詳細／いいね
+              </p>
+              {selected && (
+                <PlacePanel
+                  place={selected}
+                  isMine={myId != null && selected.author.id === myId}
+                  onClose={() => setSelectedId(null)}
+                  onUpdated={upsertPlace}
+                  onStatsChanged={() => setStatsKey((k) => k + 1)}
+                />
+              )}
             </div>
           </div>
-        )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-2">
-            {error && (
-              <p className="rounded-md bg-red-900/80 px-3 py-2 text-sm text-white">{error}</p>
-            )}
-            <ScanButton
-              loggedIn={!!session?.user}
-              onHits={(hits) => {
-                setScanHits(hits);
-                setListOpen(hits.length > 0);
-                if (hits[0]) {
-                  setSelectedId(hits[0].place.id);
-                  setCenter({
-                    lat: hits[0].place.latitude,
-                    lng: hits[0].place.longitude,
-                  });
-                  setFocusZoom(16);
-                }
-                void refresh();
+          {postOpen && (
+            <PostPlaceModal
+              userPos={postLatLng ?? userPos}
+              onClose={() => {
+                setPostOpen(false);
+                setPostLatLng(null);
               }}
-              onError={setError}
+              onCreated={(place) => {
+                upsertPlace(place);
+                setSelectedId(place.id);
+                setCenter({ lat: place.latitude, lng: place.longitude });
+                setPostOpen(false);
+                setPostLatLng(null);
+              }}
             />
-            <p className="text-center text-[10px] text-white/90 drop-shadow">
-              地図を長押しでスポット追加 · ピンをタップで詳細／いいね
-            </p>
-            {selected && (
-              <PlacePanel
-                place={selected}
-                isMine={myId != null && selected.author.id === myId}
-                onClose={() => setSelectedId(null)}
-                onUpdated={upsertPlace}
-                onStatsChanged={() => setStatsKey((k) => k + 1)}
-              />
-            )}
-          </div>
+          )}
         </div>
-
-        {postOpen && (
-          <PostPlaceModal
-            userPos={postLatLng ?? userPos}
-            onClose={() => {
-              setPostOpen(false);
-              setPostLatLng(null);
-            }}
-            onCreated={(place) => {
-              upsertPlace(place);
-              setSelectedId(place.id);
-              setCenter({ lat: place.latitude, lng: place.longitude });
-              setPostOpen(false);
-              setPostLatLng(null);
-            }}
-          />
-        )}
       </div>
     </APIProvider>
   );
