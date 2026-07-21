@@ -37,45 +37,51 @@ function BadgeCard({ badge }: { badge: BadgeStatus }) {
   const unlocked = badge.unlocked;
   return (
     <li
-      className={`rounded-lg border p-3 ${
+      className={`rounded-md border p-3 ${
         unlocked
-          ? "border-[var(--accent)]/30 bg-[var(--panel)]"
-          : "border-black/5 bg-black/[0.03]"
+          ? "border-[var(--line)] bg-[var(--panel)]"
+          : "border-[var(--line)] bg-[var(--bg)]"
       }`}
     >
       <div className="flex items-start gap-3">
         <div
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl ${
-            unlocked ? "bg-[var(--accent)]/15" : "bg-black/10"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xl ${
+            unlocked ? "bg-black/[0.04]" : "bg-black/[0.06]"
           }`}
           aria-hidden
         >
-          <span className={unlocked ? "" : "opacity-25 grayscale blur-[1px] select-none"}>
-            {badge.icon}
-          </span>
+          {unlocked ? (
+            <span>{badge.icon}</span>
+          ) : (
+            <span className="inline-block h-6 w-6 rounded-full bg-black/20" title="未解放" />
+          )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className={`text-sm font-semibold ${unlocked ? "text-[var(--ink)]" : "text-[var(--muted)]"}`}>
+          <p
+            className={`text-sm font-semibold leading-tight ${
+              unlocked ? "text-[var(--ink)]" : "text-[var(--muted)]"
+            }`}
+          >
             {unlocked ? badge.name : "？？？"}
           </p>
-          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+          <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">
             {unlocked
               ? `${badge.currentGrade?.label ?? ""} · ${badge.description}`
               : "条件達成で解放"}
           </p>
           {unlocked && badge.nextGrade && (
-            <p className="mt-1 text-[10px] text-[var(--accent)]">
-              次: {badge.nextGrade.label}（あと{" "}
-              {Math.max(0, badge.nextGrade.threshold - badge.value)}）
+            <p className="mt-1.5 text-[10px] text-[var(--muted)]">
+              次 {badge.nextGrade.label} · あと{" "}
+              {Math.max(0, badge.nextGrade.threshold - badge.value)}
             </p>
           )}
           {!unlocked && badge.nextGrade && (
-            <p className="mt-1 text-[10px] text-[var(--muted)]">
-              解放まで あと {Math.max(0, badge.nextGrade.threshold - badge.value)}
+            <p className="mt-1.5 text-[10px] text-[var(--muted)]">
+              解放まであと {Math.max(0, badge.nextGrade.threshold - badge.value)}
             </p>
           )}
           {unlocked && !badge.nextGrade && (
-            <p className="mt-1 text-[10px] text-[var(--accent)]">最高グレード達成</p>
+            <p className="mt-1.5 text-[10px] text-[var(--muted)]">最高グレード</p>
           )}
         </div>
       </div>
@@ -101,7 +107,7 @@ export default function MePage() {
 
   if (!data) {
     return (
-      <main className="flex min-h-dvh items-center justify-center text-[var(--muted)]">
+      <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] text-sm text-[var(--muted)]">
         読み込み中…
       </main>
     );
@@ -111,56 +117,75 @@ export default function MePage() {
   const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   return (
-    <main className="mx-auto min-h-dvh max-w-lg px-4 py-8 pb-16">
-      <Link href="/" className="text-sm text-[var(--accent)]">
+    <main className="mx-auto min-h-dvh max-w-lg bg-[var(--bg)] px-4 pb-16 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <Link
+        href="/"
+        className="inline-flex min-h-10 items-center text-sm text-[var(--accent)]"
+      >
         ← マップへ
       </Link>
-      <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl text-[var(--ink)]">
-        {data.name}
-      </h1>
-      <p className="text-sm text-[var(--muted)]">{data.email}</p>
 
-      <section className="mt-6 rounded-lg bg-[var(--panel)] p-4">
-        <p className="text-xs text-[var(--muted)]">ポイント</p>
-        <p className="mt-1 text-3xl font-semibold text-[var(--ink)]">
-          {data.points}
+      <header className="mt-4 border-b border-[var(--line)] pb-4">
+        <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-3xl">
+          {data.name}
+        </h1>
+        <p className="mt-1 text-xs text-[var(--muted)]">{data.email}</p>
+      </header>
+
+      <section className="mt-5 border-b border-[var(--line)] pb-5">
+        <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">ポイント</p>
+        <p className="mt-1 font-[family-name:var(--font-display)] text-3xl font-semibold text-[var(--ink)]">
+          {data.points.toLocaleString("ja-JP")}
           <span className="ml-1 text-sm font-normal text-[var(--muted)]">
             / {data.pointsForFreeSub}
           </span>
         </p>
-        <p className="mt-2 text-sm text-[var(--ink)]">
-          登録済 <span className="font-semibold">{data.placesPosted ?? 0}</span>
-          <span className="mx-2 text-[var(--muted)]">·</span>
-          いいね <span className="font-semibold">{data.likesReceived ?? 0}</span>
-          <span className="mx-2 text-[var(--muted)]">·</span>
-          CI受信 <span className="font-semibold">{data.checkInsReceived ?? 0}</span>
-        </p>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/10">
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-md bg-[var(--panel)] px-2 py-2">
+            <dt className="text-[10px] text-[var(--muted)]">登録済</dt>
+            <dd className="text-base font-semibold text-[var(--ink)]">
+              {data.placesPosted ?? 0}
+            </dd>
+          </div>
+          <div className="rounded-md bg-[var(--panel)] px-2 py-2">
+            <dt className="text-[10px] text-[var(--muted)]">いいね</dt>
+            <dd className="text-base font-semibold text-[var(--ink)]">
+              {data.likesReceived ?? 0}
+            </dd>
+          </div>
+          <div className="rounded-md bg-[var(--panel)] px-2 py-2">
+            <dt className="text-[10px] text-[var(--muted)]">CI受信</dt>
+            <dd className="text-base font-semibold text-[var(--ink)]">
+              {data.checkInsReceived ?? 0}
+            </dd>
+          </div>
+        </dl>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-black/10">
           <div
             className="h-full rounded-full bg-[var(--accent)] transition-all"
-            style={{ width: `${data.progress}%` }}
+            style={{ width: `${Math.min(100, data.progress)}%` }}
           />
         </div>
-        <p className="mt-2 text-xs text-[var(--muted)]">
+        <p className="mt-2 text-[11px] leading-relaxed text-[var(--muted)]">
           {data.isSubscribed
             ? `サブスク無料中${data.subExpiresAt ? ` · ${new Date(data.subExpiresAt).toLocaleDateString("ja-JP")} まで` : ""}`
-            : `${data.pointsForFreeSub}pt でサブスク無料（広告なしは最初から）`}
+            : `${data.pointsForFreeSub}pt でサブスク無料`}
         </p>
       </section>
 
-      <section className="mt-8">
-        <div className="mb-3 flex items-end justify-between gap-2">
-          <h2 className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]">
+      <section className="mt-6">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)]">
             バッジ
           </h2>
-          <p className="text-xs text-[var(--muted)]">
-            {unlockedCount} / {badges.length} 解放
+          <p className="text-[11px] text-[var(--muted)]">
+            {unlockedCount}/{badges.length}
           </p>
         </div>
         <p className="mb-3 text-[11px] text-[var(--muted)]">
-          未達成はシルエットのみ。数に応じてグレードが上がります。
+          未達成はシルエットのみ。数でグレードが上がります。
         </p>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2">
           {badges.map((b) => (
             <BadgeCard key={b.id} badge={b} />
           ))}
@@ -169,17 +194,19 @@ export default function MePage() {
 
       <section className="mt-8">
         <h2 className="text-sm font-medium text-[var(--ink)]">ポイント履歴</h2>
-        <ul className="mt-2 space-y-2">
+        <ul className="mt-2 divide-y divide-[var(--line)] border-y border-[var(--line)]">
           {data.pointEvents.length === 0 && (
-            <li className="text-xs text-[var(--muted)]">まだ履歴がありません</li>
+            <li className="py-3 text-xs text-[var(--muted)]">まだ履歴がありません</li>
           )}
           {data.pointEvents.map((e) => (
             <li
               key={e.id}
-              className="flex items-center justify-between rounded-md bg-[var(--panel)] px-3 py-2 text-sm"
+              className="flex items-center justify-between gap-3 py-2.5 text-sm"
             >
-              <span>{REASON_LABEL[e.reason] ?? e.reason}</span>
-              <span className="font-medium text-[var(--accent)]">+{e.amount}</span>
+              <span className="min-w-0 truncate text-[var(--ink)]">
+                {REASON_LABEL[e.reason] ?? e.reason}
+              </span>
+              <span className="shrink-0 font-medium text-[var(--accent)]">+{e.amount}</span>
             </li>
           ))}
         </ul>

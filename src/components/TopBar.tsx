@@ -62,7 +62,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
   const registered = stats?.placesPosted ?? 0;
 
   return (
-    <header className="relative z-30 w-full shrink-0 border-b border-black/10 bg-[var(--panel)] safe-top">
+    <header className="relative z-30 w-full shrink-0 border-b border-[var(--line)] bg-[var(--panel)] safe-top">
       <div className="flex w-full flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
         <div className="min-w-0 flex-1">
           <p className="break-words font-[family-name:var(--font-display)] text-[clamp(0.7rem,2.8vw,0.875rem)] font-semibold leading-snug tracking-tight text-[var(--ink)]">

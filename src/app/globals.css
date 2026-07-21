@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #e8e2d6;
+  --bg: #ebe6dc;
   --ink: #1c1a17;
   --muted: #6b645a;
-  --panel: #f4efe6;
+  --panel: #f7f3eb;
   --accent: #2f6b4f;
+  --line: rgba(28, 26, 23, 0.08);
   --background: var(--bg);
   --foreground: var(--ink);
 }
@@ -18,10 +19,7 @@
 }
 
 body {
-  background:
-    radial-gradient(ellipse 80% 50% at 10% 0%, rgba(47, 107, 79, 0.12), transparent),
-    radial-gradient(ellipse 60% 40% at 90% 10%, rgba(140, 90, 40, 0.1), transparent),
-    var(--bg);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body), system-ui, sans-serif;
 }

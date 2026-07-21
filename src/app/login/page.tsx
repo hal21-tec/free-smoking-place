@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: Props) {
           background: "var(--panel)",
           borderRadius: 12,
           padding: 20,
-          boxShadow: "0 8px 30px rgba(0,0,0,0.12)",
+          boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
         }}
       >
         <p
