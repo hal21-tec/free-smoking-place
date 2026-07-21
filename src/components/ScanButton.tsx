@@ -11,11 +11,37 @@ type Props = {
   onError: (msg: string | null) => void;
 };
 
+function geoErrorMessage(err: GeolocationPositionError): string {
+  switch (err.code) {
+    case err.PERMISSION_DENIED:
+      return "位置情報が拒否されています。スマホの設定 → このブラウザ → 位置情報を「許可」にしてから、もう一度「付近をスキャン」を押してください。";
+    case err.POSITION_UNAVAILABLE:
+      return "現在地を取得できませんでした。電波の良い場所でもう一度お試しください。";
+    case err.TIMEOUT:
+      return "位置情報の取得がタイムアウトしました。もう一度お試しください。";
+    default:
+      return "位置情報の取得を許可してください";
+  }
+}
+
+/** Ask the phone/browser for location; returns permission state when API exists. */
+async function ensureLocationPermission(): Promise<"granted" | "prompt" | "denied" | "unknown"> {
+  try {
+    if (!navigator.permissions?.query) return "unknown";
+    const status = await navigator.permissions.query({
+      name: "geolocation" as PermissionName,
+    });
+    return status.state as "granted" | "prompt" | "denied";
+  } catch {
+    return "unknown";
+  }
+}
+
 export function ScanButton({ loggedIn, onHits, onError }: Props) {
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
-  const scan = () => {
+  const scan = async () => {
     if (!loggedIn) {
       onError("スキャンにはログインが必要です");
       return;
@@ -29,9 +55,24 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
     onError(null);
     setResult(null);
 
+    const perm = await ensureLocationPermission();
+    if (perm === "denied") {
+      onError(
+        "位置情報がオフです。スマホの設定でこのサイトの位置情報を許可してから、もう一度押してください。",
+      );
+      setScanning(false);
+      return;
+    }
+    if (perm === "prompt") {
+      setResult("位置情報の許可を求めています…");
+    }
+
+    // Must stay in the user-gesture call stack as much as possible;
+    // getCurrentPosition triggers the OS / browser permission dialog.
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
+          setResult("付近をスキャン中…");
           const res = await fetch("/api/scan", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -43,6 +84,7 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
           const data = await res.json();
           if (!res.ok) {
             onError(data.error ?? "スキャンに失敗しました");
+            setResult(null);
             return;
           }
           const hits = (data.hits as ScanHit[]) ?? [];
@@ -54,15 +96,22 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
           );
         } catch {
           onError("スキャンに失敗しました");
+          setResult(null);
         } finally {
           setScanning(false);
         }
       },
-      () => {
-        onError("位置情報の取得を許可してください");
+      (err) => {
+        onError(geoErrorMessage(err));
+        setResult(null);
         setScanning(false);
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 5000 },
+      {
+        // Fresh fix → reliably triggers permission UI when not yet granted
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      },
     );
   };
 
@@ -70,7 +119,7 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
     <div className="flex flex-col gap-1.5">
       <button
         type="button"
-        onClick={scan}
+        onClick={() => void scan()}
         disabled={scanning}
         className="w-full rounded-md bg-[var(--ink)] px-4 py-3 text-sm font-semibold text-[var(--bg)] shadow-lg disabled:opacity-60"
       >

@@ -114,15 +114,11 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
         setLocating(false);
       },
       () => setLocating(false),
-      { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     );
   }, [applyPosition]);
 
-  useEffect(() => {
-    const t = window.setTimeout(goToCurrentLocation, 400);
-    return () => window.clearTimeout(t);
-  }, [goToCurrentLocation]);
-
+  // Do not auto-request location on load — permission is asked when user taps scan / 現在地
   const openPostAt = (lat: number, lng: number) => {
     setPendingAdd(null);
     setPostLatLng({ lat, lng });
