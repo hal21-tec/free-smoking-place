@@ -22,6 +22,7 @@ model User {
   reviews        Review[]
   likes          Like[]
   checkIns       CheckIn[]
+  closureReports ClosureReport[]
   scansGiven     Scan[]   @relation("Scanner")
   pointEvents    PointEvent[]
 
@@ -44,10 +45,11 @@ model SmokingPlace {
   authorId    String
   author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
-  reviews     Review[]
-  likes       Like[]
-  checkIns    CheckIn[]
-  scans       Scan[]
+  reviews         Review[]
+  likes           Like[]
+  checkIns        CheckIn[]
+  scans           Scan[]
+  closureReports  ClosureReport[]
 
   @@index([authorId])
   @@index([createdAt])
@@ -102,6 +104,20 @@ model CheckIn {
   @@index([placeId])
   @@index([userId])
   @@index([createdAt])
+}
+
+model ClosureReport {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, placeId])
+  @@index([placeId])
+  @@index([userId])
 }
 
 model Scan {

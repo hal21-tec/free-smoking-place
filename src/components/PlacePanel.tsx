@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { PlaceDto } from "@/lib/places";
-import { SCAN_RADIUS_M } from "@/lib/points";
+import { CHECKIN_RADIUS_M, formatCooldownLeft } from "@/lib/points";
 
 const TYPE_LABEL: Record<string, string> = {
   outdoor: "屋外",
@@ -68,8 +68,11 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
       setMsg("ログインが必要です");
       return;
     }
-    if (place.checkedInByMe) {
-      setMsg("すでにチェックイン済みです");
+    if (place.checkInCooldownActive) {
+      const until = place.checkInCooldownUntil
+        ? formatCooldownLeft(new Date(place.checkInCooldownUntil).getTime())
+        : "3時間後";
+      setMsg(`同じ場所は3時間あける必要があります（${until}）`);
       return;
     }
     if (!navigator.geolocation) {
@@ -111,6 +114,29 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
     }
   };
 
+  const reportClosed = async () => {
+    if (!session?.user) {
+      setMsg("ログインが必要です");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/places/${place.id}/closure-reports`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg(data.error ?? "失敗しました");
+        return;
+      }
+      onUpdated(data.place);
+      setMsg(data.reported ? "閉鎖報告を送りました（マーカーが黄色）" : "閉鎖報告を取り消しました");
+      await refreshSession();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const review = async () => {
     if (!session?.user) {
       setMsg("ログインが必要です");
@@ -136,6 +162,14 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
     }
   };
 
+  const checkInLabel = place.checkInCooldownActive
+    ? `登録済（${
+        place.checkInCooldownUntil
+          ? formatCooldownLeft(new Date(place.checkInCooldownUntil).getTime())
+          : "3時間後"
+      }）`
+    : "チェックイン";
+
   return (
     <section className="relative z-50 rounded-lg bg-[var(--panel)] p-4 shadow-xl">
       <div className="mb-2 flex items-start justify-between gap-2">
@@ -148,6 +182,11 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
             {isMine && (
               <span className="ml-2 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-white">
                 自分
+              </span>
+            )}
+            {place.closed && (
+              <span className="ml-2 rounded bg-[#e6b800] px-1.5 py-0.5 text-[10px] text-[#1c1a17]">
+                閉鎖報告あり
               </span>
             )}
           </p>
@@ -179,7 +218,9 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
           <span className="text-[var(--muted)]"> ({place.reviewCount})</span>
         </span>
         <span className="text-xs text-[var(--muted)]">いいね {place.likeCount}</span>
-        <span className="text-xs text-[var(--muted)]">チェックイン {place.checkInCount}</span>
+        <span className="text-xs text-[var(--muted)]">
+          最終CI {place.lastCheckInLabel}
+        </span>
       </div>
 
       <div className={`mb-3 grid gap-2 ${isMine ? "grid-cols-1" : "grid-cols-2"}`}>
@@ -199,19 +240,32 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
         )}
         <button
           type="button"
-          disabled={busy || place.checkedInByMe}
+          disabled={busy || place.checkInCooldownActive}
           onClick={checkIn}
-          className={`min-h-11 rounded-md px-3 py-2 text-sm ${
-            place.checkedInByMe
+          className={`min-h-11 rounded-md px-2 py-2 text-sm leading-tight ${
+            place.checkInCooldownActive
               ? "bg-[var(--accent)] text-white"
               : "bg-black/10 text-[var(--ink)]"
           }`}
         >
-          {place.checkedInByMe ? "登録済" : "チェックイン"}
+          {checkInLabel}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={reportClosed}
+          className={`min-h-11 rounded-md px-3 py-2 text-sm ${
+            isMine ? "" : "col-span-2"
+          } ${
+            place.reportedClosedByMe
+              ? "bg-[#e6b800] text-[#1c1a17]"
+              : "bg-black/10 text-[var(--ink)]"
+          }`}
+        >
+          {place.reportedClosedByMe ? "閉鎖報告を取消" : "閉鎖報告"}
         </button>
         <p className={`${isMine ? "" : "col-span-2"} text-[10px] text-[var(--muted)]`}>
-          チェックイン: 半径{SCAN_RADIUS_M}m以内 · +1pt
-          {!isMine ? " · 投稿主+50pt · いいねで投稿主+50pt" : "（自分の投稿）"}
+          緑=信頼（いいね+直近CI）· 黄=閉鎖報告 · CI半径{CHECKIN_RADIUS_M}m · 同一場所は3時間空けて再可
         </p>
       </div>
 

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { POINTS } from "@/lib/points";
+import { placeDetailInclude } from "@/lib/place-query";
 
 const schema = z.object({
   rating: z.number().int().min(1).max(5),
@@ -77,13 +78,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const updated = await prisma.smokingPlace.findUniqueOrThrow({
     where: { id: placeId },
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: true,
-      likes: true,
-      checkIns: true,
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
+    include: placeDetailInclude,
   });
 
   return NextResponse.json({ place: toPlaceDto(updated, session.user.id) });

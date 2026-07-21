@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { POINTS } from "@/lib/points";
 import { grantPoints } from "@/lib/grant-points";
+import { placeDetailInclude } from "@/lib/place-query";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -51,13 +52,7 @@ export async function POST(_req: Request, { params }: Params) {
 
   const updated = await prisma.smokingPlace.findUniqueOrThrow({
     where: { id: placeId },
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: true,
-      likes: true,
-      checkIns: true,
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
+    include: placeDetailInclude,
   });
 
   return NextResponse.json({ place: toPlaceDto(updated, session.user.id) });

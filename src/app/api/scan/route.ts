@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { distanceMeters, POINTS, SCAN_RADIUS_M } from "@/lib/points";
+import { placeDetailInclude } from "@/lib/place-query";
 
 const schema = z.object({
   latitude: z.number().min(-90).max(90),
@@ -24,13 +25,7 @@ export async function POST(req: Request) {
 
   const { latitude, longitude } = parsed.data;
   const places = await prisma.smokingPlace.findMany({
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: true,
-      likes: true,
-      checkIns: true,
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
+    include: placeDetailInclude,
   });
 
   const hits: {

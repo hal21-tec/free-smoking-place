@@ -62,6 +62,16 @@ CREATE TABLE IF NOT EXISTS CheckIn (
   UNIQUE(userId, placeId)
 );
 
+CREATE TABLE IF NOT EXISTS ClosureReport (
+  id TEXT PRIMARY KEY NOT NULL,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  userId TEXT NOT NULL,
+  placeId TEXT NOT NULL,
+  FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE,
+  FOREIGN KEY (placeId) REFERENCES SmokingPlace(id) ON DELETE CASCADE,
+  UNIQUE(userId, placeId)
+);
+
 CREATE TABLE IF NOT EXISTS Scan (
   id TEXT PRIMARY KEY NOT NULL,
   createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -97,6 +107,8 @@ CREATE INDEX IF NOT EXISTS idx_like_user ON Like(userId);
 CREATE INDEX IF NOT EXISTS idx_checkin_place ON CheckIn(placeId);
 CREATE INDEX IF NOT EXISTS idx_checkin_user ON CheckIn(userId);
 CREATE INDEX IF NOT EXISTS idx_checkin_created ON CheckIn(createdAt);
+CREATE INDEX IF NOT EXISTS idx_closure_place ON ClosureReport(placeId);
+CREATE INDEX IF NOT EXISTS idx_closure_user ON ClosureReport(userId);
 CREATE INDEX IF NOT EXISTS idx_scan_place ON Scan(placeId);
 CREATE INDEX IF NOT EXISTS idx_scan_scanner ON Scan(scannerId);
 CREATE INDEX IF NOT EXISTS idx_pointevent_user_created ON PointEvent(userId, createdAt);

@@ -15,17 +15,16 @@ const DEFAULT_CENTER = { lat: 32.88888, lng: 130.8539 };
 function circleIcon(color: string, opts?: { scale?: number; mine?: boolean }) {
   const scale = opts?.scale ?? 1;
   const mine = opts?.mine ?? false;
-  const size = Math.round((mine ? 30 : 22) * scale);
-  const r = mine ? 7 : 8;
+  // Larger than typical POI pins so smoking spots stand out on Google Maps
+  const size = Math.round((mine ? 52 : 44) * scale);
+  const r = mine ? 11 : 12;
   const ring = mine
-    ? `<circle cx="15" cy="15" r="13" fill="none" stroke="#1c1a17" stroke-width="3"/>
-       <circle cx="15" cy="15" r="13" fill="none" stroke="#f5d76e" stroke-width="2"/>`
-    : "";
-  const vb = mine ? 30 : 22;
-  const c = mine ? 15 : 11;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}">
+    ? `<circle cx="22" cy="22" r="19" fill="none" stroke="#1c1a17" stroke-width="4"/>
+       <circle cx="22" cy="22" r="19" fill="none" stroke="#f5d76e" stroke-width="2.5"/>`
+    : `<circle cx="22" cy="22" r="18" fill="none" stroke="#fff" stroke-width="3" opacity="0.9"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 44 44">
     ${ring}
-    <circle cx="${c}" cy="${c}" r="${r}" fill="${color}" stroke="#fff" stroke-width="2"/>
+    <circle cx="22" cy="22" r="${r}" fill="${color}" stroke="#fff" stroke-width="3"/>
   </svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
+import { placeDetailInclude } from "@/lib/place-query";
 
 const createSchema = z.object({
   title: z.string().min(1).max(80),
@@ -19,13 +20,7 @@ export async function GET() {
   const session = await auth();
   const [places, total] = await Promise.all([
     prisma.smokingPlace.findMany({
-      include: {
-        author: { select: { id: true, name: true } },
-        reviews: { select: { rating: true, userId: true, comment: true } },
-        likes: { select: { userId: true } },
-        checkIns: { select: { userId: true } },
-        _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-      },
+      include: placeDetailInclude,
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
@@ -60,13 +55,7 @@ export async function POST(req: Request) {
       placeType: parsed.data.placeType,
       authorId: session.user.id,
     },
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: true,
-      likes: true,
-      checkIns: true,
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
+    include: placeDetailInclude,
   });
 
   return NextResponse.json({ place: toPlaceDto(place, session.user.id) }, { status: 201 });

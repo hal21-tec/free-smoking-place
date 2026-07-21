@@ -2,8 +2,15 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
-import { distanceMeters, POINTS, SCAN_RADIUS_M } from "@/lib/points";
+import {
+  CHECKIN_COOLDOWN_MS,
+  CHECKIN_RADIUS_M,
+  distanceMeters,
+  formatCooldownLeft,
+  POINTS,
+} from "@/lib/points";
 import { grantPoints } from "@/lib/grant-points";
+import { placeDetailInclude } from "@/lib/place-query";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -33,45 +40,66 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "喫煙所が見つかりません" }, { status: 404 });
   }
 
-  const existing = await prisma.checkIn.findUnique({
-    where: {
-      userId_placeId: { userId: session.user.id, placeId },
-    },
-  });
-  if (existing) {
-    return NextResponse.json({ error: "すでにチェックイン済みです" }, { status: 400 });
-  }
-
   const distanceM = distanceMeters(
     body.latitude,
     body.longitude,
     place.latitude,
     place.longitude,
   );
-  if (distanceM > SCAN_RADIUS_M) {
+  if (distanceM > CHECKIN_RADIUS_M) {
     return NextResponse.json(
       {
-        error: `チェックインは半径 ${SCAN_RADIUS_M}m 以内です（現在 約${Math.round(distanceM)}m）`,
+        error: `チェックインは半径 ${CHECKIN_RADIUS_M}m 以内です（現在 約${Math.round(distanceM)}m）`,
       },
       { status: 400 },
     );
   }
 
+  const existing = await prisma.checkIn.findUnique({
+    where: {
+      userId_placeId: { userId: session.user.id, placeId },
+    },
+  });
+
+  if (existing) {
+    const elapsed = Date.now() - existing.createdAt.getTime();
+    if (elapsed < CHECKIN_COOLDOWN_MS) {
+      const until = existing.createdAt.getTime() + CHECKIN_COOLDOWN_MS;
+      return NextResponse.json(
+        {
+          error: `同じ場所への再チェックインは3時間後です（${formatCooldownLeft(until)}）`,
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   const isOwnPlace = place.authorId === session.user.id;
 
   await prisma.$transaction(async (tx) => {
-    await tx.checkIn.create({
-      data: {
-        userId: session.user.id,
-        placeId,
-        latitude: body.latitude!,
-        longitude: body.longitude!,
-        distanceM,
-      },
-    });
+    if (existing) {
+      await tx.checkIn.update({
+        where: { id: existing.id },
+        data: {
+          createdAt: new Date(),
+          latitude: body.latitude!,
+          longitude: body.longitude!,
+          distanceM,
+        },
+      });
+    } else {
+      await tx.checkIn.create({
+        data: {
+          userId: session.user.id,
+          placeId,
+          latitude: body.latitude!,
+          longitude: body.longitude!,
+          distanceM,
+        },
+      });
+    }
 
     await grantPoints(tx, session.user.id, POINTS.CHECKIN_SELF, "checkin_self");
-    // Author bonus only when someone else checks in
     if (!isOwnPlace) {
       await grantPoints(
         tx,
@@ -84,13 +112,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const updated = await prisma.smokingPlace.findUniqueOrThrow({
     where: { id: placeId },
-    include: {
-      author: { select: { id: true, name: true } },
-      reviews: true,
-      likes: true,
-      checkIns: true,
-      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
-    },
+    include: placeDetailInclude,
   });
 
   return NextResponse.json({

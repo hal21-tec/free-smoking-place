@@ -103,9 +103,9 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
       const hits = (data.hits as ScanHit[]) ?? [];
       onHits(hits, location);
       setResult(
-        hits.length === 0
-          ? "付近にヒットなし（半径150m）"
-          : `近い順 ${Math.min(3, hits.length)} 件を表示`,
+            hits.length === 0
+              ? "付近にヒットなし（スキャン半径150m）"
+              : `近い順 ${Math.min(3, hits.length)} 件を表示`,
       );
     } catch (err) {
       if (err && typeof err === "object" && "code" in err) {
