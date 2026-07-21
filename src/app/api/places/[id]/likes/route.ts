@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { POINTS } from "@/lib/points";
+import { grantPoints } from "@/lib/grant-points";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -39,31 +40,12 @@ export async function POST(_req: Request, { params }: Params) {
     });
 
     if (place.authorId !== session.user.id) {
-      await tx.user.update({
-        where: { id: place.authorId },
-        data: { points: { increment: POINTS.LIKE_RECEIVED } },
-      });
-      await tx.pointEvent.create({
-        data: {
-          userId: place.authorId,
-          amount: POINTS.LIKE_RECEIVED,
-          reason: "like_received",
-        },
-      });
-
-      const author = await tx.user.findUnique({ where: { id: place.authorId } });
-      if (
-        author &&
-        author.points >= POINTS.FREE_SUB_THRESHOLD &&
-        !author.isSubscribed
-      ) {
-        const expires = new Date();
-        expires.setMonth(expires.getMonth() + 1);
-        await tx.user.update({
-          where: { id: place.authorId },
-          data: { isSubscribed: true, subExpiresAt: expires },
-        });
-      }
+      await grantPoints(
+        tx,
+        place.authorId,
+        POINTS.LIKE_RECEIVED,
+        "like_received",
+      );
     }
   });
 
@@ -73,7 +55,8 @@ export async function POST(_req: Request, { params }: Params) {
       author: { select: { id: true, name: true } },
       reviews: true,
       likes: true,
-      _count: { select: { likes: true, reviews: true, scans: true } },
+      checkIns: true,
+      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
     },
   });
 

@@ -56,6 +56,7 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
   const [scanHits, setScanHits] = useState<ScanHit[]>([]);
   const [listOpen, setListOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statsKey, setStatsKey] = useState(0);
 
   const selected = useMemo(
     () => places.find((p) => p.id === selectedId) ?? null,
@@ -137,10 +138,10 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
             setPostOpen(true);
           }}
           placeCount={places.length}
-          loading={false}
+          refreshKey={statsKey}
         />
 
-        <div className="absolute inset-0 z-0">
+        <div className="absolute inset-0 z-0 pt-[52px]">
           <Map
             defaultCenter={center}
             defaultZoom={14}
@@ -193,7 +194,7 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
           type="button"
           onClick={goToCurrentLocation}
           disabled={locating}
-          className="absolute right-3 top-20 z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
+          className="absolute right-3 top-[4.25rem] z-20 flex h-11 w-11 items-center justify-center rounded-md bg-[var(--panel)] text-lg shadow-md"
           aria-label="現在地"
         >
           {locating ? "…" : "◎"}
@@ -201,7 +202,7 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
 
         {/* Scan result list: nearest 3 only */}
         {listOpen && nearestThree.length > 0 && (
-          <div className="absolute left-3 right-3 top-20 z-30 max-h-[42vh] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
+          <div className="absolute left-3 right-3 top-[4.25rem] z-30 max-h-[42vh] overflow-auto rounded-lg bg-[var(--panel)] p-3 shadow-xl sm:right-auto sm:w-80">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-[var(--ink)]">近いスポット（最大3件）</p>
               <button
@@ -301,6 +302,7 @@ export function MapApp({ apiKey, initialPlaces }: Props) {
                 isMine={myId != null && selected.author.id === myId}
                 onClose={() => setSelectedId(null)}
                 onUpdated={upsertPlace}
+                onStatsChanged={() => setStatsKey((k) => k + 1)}
               />
             )}
           </div>

@@ -49,16 +49,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
-      // Only hit DB on login — avoid extra latency on every request
-      if (user) {
-        token.sub = user.id;
-        token.name = user.name;
-        token.points = 0;
-        token.isSubscribed = false;
-        if (user.id) {
+    async jwt({ token, user, trigger }) {
+      // Only hit DB on login / session update — avoid extra latency every request
+      if (user || trigger === "update") {
+        const userId = user?.id ?? (token.sub as string | undefined);
+        if (user) {
+          token.sub = user.id;
+          token.name = user.name;
+          token.points = 0;
+          token.isSubscribed = false;
+        }
+        if (userId) {
           const dbUser = await prisma.user.findUnique({
-            where: { id: user.id },
+            where: { id: userId },
             select: {
               points: true,
               isSubscribed: true,

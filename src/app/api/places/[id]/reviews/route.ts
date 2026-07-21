@@ -81,7 +81,8 @@ export async function POST(req: Request, { params }: Params) {
       author: { select: { id: true, name: true } },
       reviews: true,
       likes: true,
-      _count: { select: { likes: true, reviews: true, scans: true } },
+      checkIns: true,
+      _count: { select: { likes: true, reviews: true, scans: true, checkIns: true } },
     },
   });
 

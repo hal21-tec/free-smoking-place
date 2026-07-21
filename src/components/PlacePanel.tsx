@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { PlaceDto } from "@/lib/places";
+import { SCAN_RADIUS_M } from "@/lib/points";
 
 const TYPE_LABEL: Record<string, string> = {
   outdoor: "屋外",
@@ -17,9 +18,10 @@ type Props = {
   isMine: boolean;
   onClose: () => void;
   onUpdated: (place: PlaceDto) => void;
+  onStatsChanged?: () => void;
 };
 
-export function PlacePanel({ place, isMine, onClose, onUpdated }: Props) {
+export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }: Props) {
   const { data: session, update } = useSession();
   const [rating, setRating] = useState(place.myReview?.rating ?? 4);
   const [comment, setComment] = useState(place.myReview?.comment ?? "");
@@ -31,6 +33,11 @@ export function PlacePanel({ place, isMine, onClose, onUpdated }: Props) {
     setComment(place.myReview?.comment ?? "");
     setMsg(null);
   }, [place.id, place.myReview?.rating, place.myReview?.comment]);
+
+  const refreshSession = async () => {
+    await update();
+    onStatsChanged?.();
+  };
 
   const like = async () => {
     if (!session?.user) {
@@ -50,7 +57,59 @@ export function PlacePanel({ place, isMine, onClose, onUpdated }: Props) {
         return;
       }
       onUpdated(data.place);
-      await update();
+      await refreshSession();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkIn = async () => {
+    if (!session?.user) {
+      setMsg("ログインが必要です");
+      return;
+    }
+    if (isMine) {
+      setMsg("自分の投稿にはチェックインできません");
+      return;
+    }
+    if (place.checkedInByMe) {
+      setMsg("すでにチェックイン済みです");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setMsg("位置情報が使えません");
+      return;
+    }
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 10000,
+        });
+      });
+
+      const res = await fetch(`/api/places/${place.id}/checkins`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg(data.error ?? "失敗しました");
+        return;
+      }
+      onUpdated(data.place);
+      setMsg(`チェックイン完了 · +${data.pointsGained ?? 1}pt`);
+      await refreshSession();
+    } catch {
+      setMsg("位置情報の取得に失敗しました");
     } finally {
       setBusy(false);
     }
@@ -75,7 +134,7 @@ export function PlacePanel({ place, isMine, onClose, onUpdated }: Props) {
       }
       onUpdated(data.place);
       setMsg("レビューを保存しました");
-      await update();
+      await refreshSession();
     } finally {
       setBusy(false);
     }
@@ -119,29 +178,46 @@ export function PlacePanel({ place, isMine, onClose, onUpdated }: Props) {
         <p className="mb-3 text-sm text-[var(--ink)]/80">{place.description}</p>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-[var(--ink)]">
           ★ {place.avgRating?.toFixed(1) ?? "—"}
           <span className="text-[var(--muted)]"> ({place.reviewCount})</span>
         </span>
-        {!isMine && (
+        <span className="text-xs text-[var(--muted)]">いいね {place.likeCount}</span>
+        <span className="text-xs text-[var(--muted)]">チェックイン {place.checkInCount}</span>
+      </div>
+
+      {!isMine && (
+        <div className="mb-3 grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={like}
-            className={`min-h-10 rounded-md px-3 py-2 text-sm ${
+            className={`min-h-11 rounded-md px-3 py-2 text-sm ${
               place.likedByMe
                 ? "bg-[var(--accent)] text-white"
                 : "bg-black/10 text-[var(--ink)]"
             }`}
           >
-            {place.likedByMe ? "いいね済" : "いいね"} · {place.likeCount}
+            {place.likedByMe ? "いいね済" : "いいね"}
           </button>
-        )}
-        {isMine && (
-          <span className="text-xs text-[var(--muted)]">いいね {place.likeCount}</span>
-        )}
-      </div>
+          <button
+            type="button"
+            disabled={busy || place.checkedInByMe}
+            onClick={checkIn}
+            className={`min-h-11 rounded-md px-3 py-2 text-sm ${
+              place.checkedInByMe
+                ? "bg-[var(--accent)] text-white"
+                : "bg-black/10 text-[var(--ink)]"
+            }`}
+          >
+            {place.checkedInByMe ? "チェックイン済" : "チェックイン"}
+          </button>
+          <p className="col-span-2 text-[10px] text-[var(--muted)]">
+            チェックイン: 半径{SCAN_RADIUS_M}m以内 · 自分+1pt / 投稿主+50pt · いいねで投稿主+50pt
+          </p>
+        </div>
+      )}
 
       {!isMine && (
         <div className="space-y-2 border-t border-black/5 pt-3">

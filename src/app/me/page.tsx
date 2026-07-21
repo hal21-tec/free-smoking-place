@@ -10,6 +10,8 @@ type MeResponse = {
     name: string;
     email: string;
     points: number;
+    likesReceived: number;
+    checkInsReceived: number;
     isSubscribed: boolean;
     subExpiresAt: string | null;
     pointsForFreeSub: number;
@@ -21,7 +23,9 @@ type MeResponse = {
 const REASON_LABEL: Record<string, string> = {
   scan_hit: "スキャンヒット（投稿者）",
   review_received: "レビュー獲得",
-  like_received: "いいね獲得",
+  like_received: "いいね獲得（+50）",
+  checkin_self: "チェックイン",
+  checkin_received: "チェックイン獲得（投稿者 +50）",
 };
 
 export default function MePage() {
@@ -65,6 +69,12 @@ export default function MePage() {
           <span className="ml-1 text-sm font-normal text-[var(--muted)]">
             / {data.pointsForFreeSub}
           </span>
+        </p>
+        <p className="mt-2 text-sm text-[var(--ink)]">
+          いいねされた総数 <span className="font-semibold">{data.likesReceived ?? 0}</span>
+          <span className="mx-2 text-[var(--muted)]">·</span>
+          チェックインされた数{" "}
+          <span className="font-semibold">{data.checkInsReceived ?? 0}</span>
         </p>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/10">
           <div

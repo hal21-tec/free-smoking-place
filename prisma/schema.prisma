@@ -21,6 +21,7 @@ model User {
   places         SmokingPlace[]
   reviews        Review[]
   likes          Like[]
+  checkIns       CheckIn[]
   scansGiven     Scan[]   @relation("Scanner")
   pointEvents    PointEvent[]
 }
@@ -42,6 +43,7 @@ model SmokingPlace {
 
   reviews     Review[]
   likes       Like[]
+  checkIns    CheckIn[]
   scans       Scan[]
 }
 
@@ -63,6 +65,21 @@ model Review {
 model Like {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
+
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, placeId])
+}
+
+model CheckIn {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  latitude  Float
+  longitude Float
+  distanceM Float
 
   userId    String
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -49,6 +49,19 @@ CREATE TABLE IF NOT EXISTS Like (
   UNIQUE(userId, placeId)
 );
 
+CREATE TABLE IF NOT EXISTS CheckIn (
+  id TEXT PRIMARY KEY NOT NULL,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  distanceM REAL NOT NULL,
+  userId TEXT NOT NULL,
+  placeId TEXT NOT NULL,
+  FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE,
+  FOREIGN KEY (placeId) REFERENCES SmokingPlace(id) ON DELETE CASCADE,
+  UNIQUE(userId, placeId)
+);
+
 CREATE TABLE IF NOT EXISTS Scan (
   id TEXT PRIMARY KEY NOT NULL,
   createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -74,4 +87,5 @@ CREATE TABLE IF NOT EXISTS PointEvent (
 CREATE INDEX IF NOT EXISTS idx_place_author ON SmokingPlace(authorId);
 CREATE INDEX IF NOT EXISTS idx_review_place ON Review(placeId);
 CREATE INDEX IF NOT EXISTS idx_like_place ON Like(placeId);
+CREATE INDEX IF NOT EXISTS idx_checkin_place ON CheckIn(placeId);
 CREATE INDEX IF NOT EXISTS idx_scan_place ON Scan(placeId);

@@ -1,10 +1,16 @@
 export const POINTS = {
   SCAN_HIT_AUTHOR: 10,
   REVIEW_RECEIVED: 2,
-  LIKE_RECEIVED: 1,
+  /** Other user's like → author */
+  LIKE_RECEIVED: 50,
+  /** Check-in actor */
+  CHECKIN_SELF: 1,
+  /** Other user's check-in → author */
+  CHECKIN_RECEIVED: 50,
   FREE_SUB_THRESHOLD: Number(process.env.POINTS_FOR_FREE_SUB ?? 100),
 } as const;
 
+/** Nearby radius for scan / check-in (meters) */
 export const SCAN_RADIUS_M = 150;
 
 /** Haversine distance in meters */

@@ -29,6 +29,20 @@ export async function GET() {
     return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
   }
 
+  const likesAgg = await prisma.like.count({
+    where: {
+      place: { authorId: user.id },
+      NOT: { userId: user.id },
+    },
+  });
+
+  const checkInsReceived = await prisma.checkIn.count({
+    where: {
+      place: { authorId: user.id },
+      NOT: { userId: user.id },
+    },
+  });
+
   const subscribed =
     user.isSubscribed && (!user.subExpiresAt || user.subExpiresAt > new Date());
 
@@ -36,6 +50,8 @@ export async function GET() {
     user: {
       ...user,
       isSubscribed: subscribed,
+      likesReceived: likesAgg,
+      checkInsReceived,
       pointsForFreeSub: POINTS.FREE_SUB_THRESHOLD,
       progress: Math.min(100, Math.round((user.points / POINTS.FREE_SUB_THRESHOLD) * 100)),
     },
