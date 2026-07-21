@@ -339,40 +339,33 @@ function LongPressCatcher({
   useEffect(() => {
     if (!map) return;
     const div = map.getDiv();
+    div.classList.add("map-touch-surface");
+
     let timer: number | undefined;
     let startX = 0;
     let startY = 0;
     let moved = false;
+    let firedAt = 0;
 
     const clear = () => {
       if (timer != null) window.clearTimeout(timer);
       timer = undefined;
     };
 
-    const pixelToLatLng = (x: number, y: number) => {
-      const bounds = map.getBounds();
-      const projection = map.getProjection();
-      const zoom = map.getZoom();
-      if (!bounds || !projection || zoom == null) return null;
-      const ne = bounds.getNorthEast();
-      const sw = bounds.getSouthWest();
-      const topRight = projection.fromLatLngToPoint(ne);
-      const bottomLeft = projection.fromLatLngToPoint(sw);
-      if (!topRight || !bottomLeft) return null;
-      const scale = Math.pow(2, zoom);
-      const worldPoint = new google.maps.Point(
-        bottomLeft.x + (x / div.offsetWidth) * (topRight.x - bottomLeft.x),
-        topRight.y + (y / div.offsetHeight) * (bottomLeft.y - topRight.y),
-      );
-      // fromPointToLatLng uses world coords at zoom 0
-      const latLng = projection.fromPointToLatLng(
-        new google.maps.Point(worldPoint.x, worldPoint.y),
-      );
-      // Fix: use proper container pixel conversion via OverlayView
-      return latLng;
+    const fire = (lat: number, lng: number) => {
+      const now = Date.now();
+      if (now - firedAt < 800) return; // debounce double fire
+      firedAt = now;
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        try {
+          navigator.vibrate(12);
+        } catch {
+          /* ignore */
+        }
+      }
+      onLongPressRef.current(lat, lng);
     };
 
-    // More reliable: OverlayView projection
     const overlay = new google.maps.OverlayView();
     overlay.onAdd = function onAdd() {};
     overlay.draw = function draw() {};
@@ -384,14 +377,25 @@ function LongPressCatcher({
       const x = clientX - rect.left;
       const y = clientY - rect.top;
       const proj = overlay.getProjection();
-      if (!proj) {
-        // fallback rough
-        const ll = pixelToLatLng(x, y);
-        return ll ? { lat: ll.lat(), lng: ll.lng() } : null;
-      }
+      if (!proj) return null;
       const ll = proj.fromContainerPixelToLatLng(new google.maps.Point(x, y));
       return ll ? { lat: ll.lat(), lng: ll.lng() } : null;
     };
+
+    // Block browser "Save image" / share sheet on map tiles
+    const onContextMenuDom = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    div.addEventListener("contextmenu", onContextMenuDom, true);
+
+    // Google Maps contextmenu (desktop right-click / many Android long-press)
+    const mapsListener = map.addListener(
+      "contextmenu",
+      (e: google.maps.MapMouseEvent) => {
+        if (e.latLng) fire(e.latLng.lat(), e.latLng.lng());
+      },
+    );
 
     const onStart = (clientX: number, clientY: number) => {
       moved = false;
@@ -401,8 +405,8 @@ function LongPressCatcher({
       timer = window.setTimeout(() => {
         if (moved) return;
         const ll = toLatLng(clientX, clientY);
-        if (ll) onLongPressRef.current(ll.lat, ll.lng);
-      }, 650);
+        if (ll) fire(ll.lat, ll.lng);
+      }, 550);
     };
 
     const onMove = (clientX: number, clientY: number) => {
@@ -413,14 +417,23 @@ function LongPressCatcher({
     };
 
     const touchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        clear();
+        return;
+      }
       onStart(e.touches[0].clientX, e.touches[0].clientY);
     };
     const touchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        clear();
+        return;
+      }
       onMove(e.touches[0].clientX, e.touches[0].clientY);
     };
-    const mouseDown = (e: MouseEvent) => onStart(e.clientX, e.clientY);
+    const mouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      onStart(e.clientX, e.clientY);
+    };
     const mouseMove = (e: MouseEvent) => onMove(e.clientX, e.clientY);
 
     div.addEventListener("touchstart", touchStart, { passive: true });
@@ -435,6 +448,9 @@ function LongPressCatcher({
     return () => {
       clear();
       overlay.setMap(null);
+      google.maps.event.removeListener(mapsListener);
+      div.classList.remove("map-touch-surface");
+      div.removeEventListener("contextmenu", onContextMenuDom, true);
       div.removeEventListener("touchstart", touchStart);
       div.removeEventListener("touchmove", touchMove);
       div.removeEventListener("touchend", clear);

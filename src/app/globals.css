@@ -29,3 +29,13 @@ body {
 * {
   box-sizing: border-box;
 }
+
+/* Stop iOS/Android "Save Image" on Google Maps tiles during long-press */
+.map-touch-surface,
+.map-touch-surface img,
+.gm-style,
+.gm-style img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
