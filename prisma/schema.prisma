@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  points         Int      @default(0)
+  isSubscribed   Boolean  @default(false)
+  subExpiresAt   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  places         SmokingPlace[]
+  reviews        Review[]
+  likes          Like[]
+  scansGiven     Scan[]   @relation("Scanner")
+  pointEvents    PointEvent[]
+}
+
+model SmokingPlace {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  latitude    Float
+  longitude   Float
+  address     String?
+  // outdoor | indoor | roof | station | other
+  placeType   String   @default("outdoor")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  reviews     Review[]
+  likes       Like[]
+  scans       Scan[]
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, placeId])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, placeId])
+}
+
+model Scan {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  latitude   Float
+  longitude  Float
+  distanceM  Float
+
+  scannerId  String
+  scanner    User         @relation("Scanner", fields: [scannerId], references: [id], onDelete: Cascade)
+  placeId    String
+  place      SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([scannerId, placeId])
+}
+
+model PointEvent {
+  id        String   @id @default(cuid())
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
