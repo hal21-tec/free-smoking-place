@@ -118,7 +118,12 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
     );
   }, [applyPosition]);
 
-  // Do not auto-request location on load — permission is asked when user taps scan / 現在地
+  // Startup: ask phone for location permission / current position
+  useEffect(() => {
+    const t = window.setTimeout(goToCurrentLocation, 300);
+    return () => window.clearTimeout(t);
+  }, [goToCurrentLocation]);
+
   const openPostAt = (lat: number, lng: number) => {
     setPendingAdd(null);
     setPostLatLng({ lat, lng });
@@ -279,17 +284,13 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
               )}
               <ScanButton
                 loggedIn={!!session?.user}
-                onHits={(hits) => {
+                onHits={(hits, location) => {
+                  setUserPos(location);
+                  setCenter(location);
+                  setFocusZoom(15);
                   setScanHits(hits);
                   setListOpen(hits.length > 0);
-                  if (hits[0]) {
-                    setSelectedId(hits[0].place.id);
-                    setCenter({
-                      lat: hits[0].place.latitude,
-                      lng: hits[0].place.longitude,
-                    });
-                    setFocusZoom(16);
-                  }
+                  if (hits[0]) setSelectedId(hits[0].place.id);
                   void refresh();
                 }}
                 onError={setError}

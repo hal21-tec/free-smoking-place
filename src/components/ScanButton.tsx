@@ -5,9 +5,11 @@ import type { PlaceDto } from "@/lib/places";
 
 export type ScanHit = { place: PlaceDto; distanceM: number };
 
+export type ScanLocation = { lat: number; lng: number };
+
 type Props = {
   loggedIn: boolean;
-  onHits: (hits: ScanHit[]) => void;
+  onHits: (hits: ScanHit[], location: ScanLocation) => void;
   onError: (msg: string | null) => void;
 };
 
@@ -24,7 +26,6 @@ function geoErrorMessage(err: GeolocationPositionError): string {
   }
 }
 
-/** Ask the phone/browser for location; returns permission state when API exists. */
 async function ensureLocationPermission(): Promise<"granted" | "prompt" | "denied" | "unknown"> {
   try {
     if (!navigator.permissions?.query) return "unknown";
@@ -35,6 +36,16 @@ async function ensureLocationPermission(): Promise<"granted" | "prompt" | "denie
   } catch {
     return "unknown";
   }
+}
+
+function getPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0,
+    });
+  });
 }
 
 export function ScanButton({ loggedIn, onHits, onError }: Props) {
@@ -63,56 +74,49 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
       setScanning(false);
       return;
     }
-    if (perm === "prompt") {
+    if (perm === "prompt" || perm === "unknown") {
       setResult("位置情報の許可を求めています…");
     }
 
-    // Must stay in the user-gesture call stack as much as possible;
-    // getCurrentPosition triggers the OS / browser permission dialog.
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          setResult("付近をスキャン中…");
-          const res = await fetch("/api/scan", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude,
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            onError(data.error ?? "スキャンに失敗しました");
-            setResult(null);
-            return;
-          }
-          const hits = (data.hits as ScanHit[]) ?? [];
-          onHits(hits);
-          setResult(
-            hits.length === 0
-              ? "付近にヒットなし（半径150m）"
-              : `近い順 ${Math.min(3, hits.length)} 件を表示`,
-          );
-        } catch {
-          onError("スキャンに失敗しました");
-          setResult(null);
-        } finally {
-          setScanning(false);
-        }
-      },
-      (err) => {
-        onError(geoErrorMessage(err));
+    try {
+      const pos = await getPosition();
+      const location = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      };
+
+      setResult("付近をスキャン中…");
+      const res = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          latitude: location.lat,
+          longitude: location.lng,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error ?? "スキャンに失敗しました");
         setResult(null);
-        setScanning(false);
-      },
-      {
-        // Fresh fix → reliably triggers permission UI when not yet granted
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 0,
-      },
-    );
+        return;
+      }
+      const hits = (data.hits as ScanHit[]) ?? [];
+      onHits(hits, location);
+      setResult(
+        hits.length === 0
+          ? "付近にヒットなし（半径150m）"
+          : `近い順 ${Math.min(3, hits.length)} 件を表示`,
+      );
+    } catch (err) {
+      if (err && typeof err === "object" && "code" in err) {
+        onError(geoErrorMessage(err as GeolocationPositionError));
+      } else {
+        onError("スキャンに失敗しました");
+      }
+      setResult(null);
+    } finally {
+      setScanning(false);
+    }
   };
 
   return (
