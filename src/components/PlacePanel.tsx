@@ -275,7 +275,7 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
           {place.reportedClosedByMe ? "閉鎖報告を取消" : "閉鎖報告"}
         </button>
         <p className={`${isMine ? "" : "col-span-2"} text-[10px] text-[var(--muted)]`}>
-          緑=信頼 · 黄=閉鎖1件 · 赤=閉鎖確定（別ユーザー2件）· CI半径{CHECKIN_RADIUS_M}m · 同一場所は3時間空けて再可
+          緑=3日以内CI · 青=いいね数（薄→濃）· 黄=閉鎖1件 · 赤=閉鎖確定 · CI半径{CHECKIN_RADIUS_M}m · 同一場所は3時間空けて再可
         </p>
       </div>
 

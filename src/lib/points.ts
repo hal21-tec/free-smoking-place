@@ -10,8 +10,8 @@ export const POINTS = {
 export const SCAN_RADIUS_M = 150;
 export const CHECKIN_RADIUS_M = 50;
 export const CHECKIN_COOLDOWN_MS = 3 * 60 * 60 * 1000;
-export const TRUST_RECENT_CHECKIN_MS = 24 * 60 * 60 * 1000;
-export const TRUST_MIN_LIKES = 1;
+/** Green marker if last check-in is within this window */
+export const TRUST_RECENT_CHECKIN_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 /** 2 distinct users → confirmed closed (red) */
 export const CLOSURE_CONFIRM_REPORTS = 2;
 
@@ -31,7 +31,15 @@ export function distanceMeters(
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-export type MarkerTone = "green" | "yellow" | "red" | "slate";
+/** green=recent CI; like1–3=popularity by likes; yellow/red=closure */
+export type MarkerTone =
+  | "green"
+  | "like1"
+  | "like2"
+  | "like3"
+  | "yellow"
+  | "red"
+  | "slate";
 
 export function placeMarkerColor(opts: {
   closureReportCount: number;
@@ -41,24 +49,36 @@ export function placeMarkerColor(opts: {
 }): MarkerTone {
   if (opts.closureReportCount >= CLOSURE_CONFIRM_REPORTS) return "red";
   if (opts.closureReportCount >= 1) return "yellow";
+
   const now = opts.now ?? new Date();
-  const recent =
+  const recentCheckIn =
     opts.lastCheckInAt != null &&
     now.getTime() - opts.lastCheckInAt.getTime() <= TRUST_RECENT_CHECKIN_MS;
-  if (opts.likeCount >= TRUST_MIN_LIKES && recent) return "green";
+  if (recentCheckIn) return "green";
+
+  const likes = opts.likeCount;
+  if (likes >= 6) return "like3";
+  if (likes >= 3) return "like2";
+  if (likes >= 1) return "like1";
   return "slate";
 }
 
 export function markerHex(color: MarkerTone): string {
   switch (color) {
     case "green":
-      return "#1faa5c";
+      return "#1faa5c"; // 直近チェックイン（3日以内）
+    case "like3":
+      return "#1d5fbf"; // いいね多
+    case "like2":
+      return "#4a8fd4";
+    case "like1":
+      return "#7aa8d4"; // いいね少
     case "yellow":
       return "#e6b800";
     case "red":
       return "#d64545";
     default:
-      return "#5b6570";
+      return "#5b6570"; // いいね0
   }
 }
 
