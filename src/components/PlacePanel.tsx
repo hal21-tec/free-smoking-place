@@ -130,7 +130,13 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
         return;
       }
       onUpdated(data.place);
-      setMsg(data.reported ? "閉鎖報告を送りました（マーカーが黄色）" : "閉鎖報告を取り消しました");
+      setMsg(
+        data.reported
+          ? data.place.closedConfirmed
+            ? "閉鎖が確定しました（赤マーカー）"
+            : "閉鎖報告を送りました（黄マーカー・あと1人で確定）"
+          : "閉鎖報告を取り消しました",
+      );
       await refreshSession();
     } finally {
       setBusy(false);
@@ -184,11 +190,15 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
                 自分
               </span>
             )}
-            {place.closed && (
-              <span className="ml-2 rounded bg-[#e6b800] px-1.5 py-0.5 text-[10px] text-[#1c1a17]">
-                閉鎖報告あり
+            {place.closedConfirmed ? (
+              <span className="ml-2 rounded bg-[#d64545] px-1.5 py-0.5 text-[10px] text-white">
+                閉鎖済み
               </span>
-            )}
+            ) : place.closedReported ? (
+              <span className="ml-2 rounded bg-[#e6b800] px-1.5 py-0.5 text-[10px] text-[#1c1a17]">
+                閉鎖報告中
+              </span>
+            ) : null}
           </p>
           <p className="text-xs text-[var(--muted)]">
             {TYPE_LABEL[place.placeType] ?? place.placeType}
@@ -254,18 +264,18 @@ export function PlacePanel({ place, isMine, onClose, onUpdated, onStatsChanged }
           type="button"
           disabled={busy}
           onClick={reportClosed}
-          className={`min-h-11 rounded-md px-3 py-2 text-sm ${
+          className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
             isMine ? "" : "col-span-2"
           } ${
             place.reportedClosedByMe
-              ? "bg-[#e6b800] text-[#1c1a17]"
-              : "bg-black/10 text-[var(--ink)]"
+              ? "bg-[#b91c1c] text-white"
+              : "bg-[#d64545] text-white"
           }`}
         >
           {place.reportedClosedByMe ? "閉鎖報告を取消" : "閉鎖報告"}
         </button>
         <p className={`${isMine ? "" : "col-span-2"} text-[10px] text-[var(--muted)]`}>
-          緑=信頼（いいね+直近CI）· 黄=閉鎖報告 · CI半径{CHECKIN_RADIUS_M}m · 同一場所は3時間空けて再可
+          緑=信頼 · 黄=閉鎖1件 · 赤=閉鎖確定（別ユーザー2件）· CI半径{CHECKIN_RADIUS_M}m · 同一場所は3時間空けて再可
         </p>
       </div>
 

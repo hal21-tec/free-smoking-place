@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { BadgeStatus } from "@/lib/badges";
 
 type MeResponse = {
   user: {
@@ -12,10 +13,14 @@ type MeResponse = {
     points: number;
     likesReceived: number;
     checkInsReceived: number;
+    placesPosted: number;
+    checkInsDone: number;
+    closureReportsFiled: number;
     isSubscribed: boolean;
     subExpiresAt: string | null;
     pointsForFreeSub: number;
     progress: number;
+    badges: BadgeStatus[];
     pointEvents: { id: string; amount: number; reason: string; createdAt: string }[];
   };
 };
@@ -27,6 +32,56 @@ const REASON_LABEL: Record<string, string> = {
   checkin_self: "チェックイン",
   checkin_received: "チェックイン獲得（投稿者 +50）",
 };
+
+function BadgeCard({ badge }: { badge: BadgeStatus }) {
+  const unlocked = badge.unlocked;
+  return (
+    <li
+      className={`rounded-lg border p-3 ${
+        unlocked
+          ? "border-[var(--accent)]/30 bg-[var(--panel)]"
+          : "border-black/5 bg-black/[0.03]"
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl ${
+            unlocked ? "bg-[var(--accent)]/15" : "bg-black/10"
+          }`}
+          aria-hidden
+        >
+          <span className={unlocked ? "" : "opacity-25 grayscale blur-[1px] select-none"}>
+            {badge.icon}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className={`text-sm font-semibold ${unlocked ? "text-[var(--ink)]" : "text-[var(--muted)]"}`}>
+            {unlocked ? badge.name : "？？？"}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+            {unlocked
+              ? `${badge.currentGrade?.label ?? ""} · ${badge.description}`
+              : "条件達成で解放"}
+          </p>
+          {unlocked && badge.nextGrade && (
+            <p className="mt-1 text-[10px] text-[var(--accent)]">
+              次: {badge.nextGrade.label}（あと{" "}
+              {Math.max(0, badge.nextGrade.threshold - badge.value)}）
+            </p>
+          )}
+          {!unlocked && badge.nextGrade && (
+            <p className="mt-1 text-[10px] text-[var(--muted)]">
+              解放まで あと {Math.max(0, badge.nextGrade.threshold - badge.value)}
+            </p>
+          )}
+          {unlocked && !badge.nextGrade && (
+            <p className="mt-1 text-[10px] text-[var(--accent)]">最高グレード達成</p>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export default function MePage() {
   const { status } = useSession();
@@ -52,8 +107,11 @@ export default function MePage() {
     );
   }
 
+  const badges = data.badges ?? [];
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
+
   return (
-    <main className="mx-auto min-h-dvh max-w-lg px-4 py-8">
+    <main className="mx-auto min-h-dvh max-w-lg px-4 py-8 pb-16">
       <Link href="/" className="text-sm text-[var(--accent)]">
         ← マップへ
       </Link>
@@ -71,10 +129,11 @@ export default function MePage() {
           </span>
         </p>
         <p className="mt-2 text-sm text-[var(--ink)]">
-          いいねされた総数 <span className="font-semibold">{data.likesReceived ?? 0}</span>
+          登録済 <span className="font-semibold">{data.placesPosted ?? 0}</span>
           <span className="mx-2 text-[var(--muted)]">·</span>
-          チェックインされた数{" "}
-          <span className="font-semibold">{data.checkInsReceived ?? 0}</span>
+          いいね <span className="font-semibold">{data.likesReceived ?? 0}</span>
+          <span className="mx-2 text-[var(--muted)]">·</span>
+          CI受信 <span className="font-semibold">{data.checkInsReceived ?? 0}</span>
         </p>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/10">
           <div
@@ -89,7 +148,26 @@ export default function MePage() {
         </p>
       </section>
 
-      <section className="mt-6">
+      <section className="mt-8">
+        <div className="mb-3 flex items-end justify-between gap-2">
+          <h2 className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]">
+            バッジ
+          </h2>
+          <p className="text-xs text-[var(--muted)]">
+            {unlockedCount} / {badges.length} 解放
+          </p>
+        </div>
+        <p className="mb-3 text-[11px] text-[var(--muted)]">
+          未達成はシルエットのみ。数に応じてグレードが上がります。
+        </p>
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {badges.map((b) => (
+            <BadgeCard key={b.id} badge={b} />
+          ))}
+        </ul>
+      </section>
+
+      <section className="mt-8">
         <h2 className="text-sm font-medium text-[var(--ink)]">ポイント履歴</h2>
         <ul className="mt-2 space-y-2">
           {data.pointEvents.length === 0 && (

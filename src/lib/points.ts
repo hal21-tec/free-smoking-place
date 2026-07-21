@@ -1,31 +1,20 @@
 export const POINTS = {
   SCAN_HIT_AUTHOR: 10,
   REVIEW_RECEIVED: 2,
-  /** Other user's like → author */
   LIKE_RECEIVED: 50,
-  /** Check-in actor */
   CHECKIN_SELF: 1,
-  /** Other user's check-in → author */
   CHECKIN_RECEIVED: 50,
   FREE_SUB_THRESHOLD: Number(process.env.POINTS_FOR_FREE_SUB ?? 100),
 } as const;
 
-/** Nearby radius for scan (meters) */
 export const SCAN_RADIUS_M = 150;
-
-/** Check-in must be closer (meters) */
 export const CHECKIN_RADIUS_M = 50;
-
-/** Same place cannot be checked in again by same user within this window */
-export const CHECKIN_COOLDOWN_MS = 3 * 60 * 60 * 1000; // 3 hours
-
-/** "Recent" check-in window for trusted (green) markers */
-export const TRUST_RECENT_CHECKIN_MS = 24 * 60 * 60 * 1000; // 24 hours
-
-/** Likes needed (with recent check-in) for green trust marker */
+export const CHECKIN_COOLDOWN_MS = 3 * 60 * 60 * 1000;
+export const TRUST_RECENT_CHECKIN_MS = 24 * 60 * 60 * 1000;
 export const TRUST_MIN_LIKES = 1;
+/** 2 distinct users → confirmed closed (red) */
+export const CLOSURE_CONFIRM_REPORTS = 2;
 
-/** Haversine distance in meters */
 export function distanceMeters(
   lat1: number,
   lon1: number,
@@ -42,15 +31,16 @@ export function distanceMeters(
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-export type MarkerTone = "green" | "yellow" | "slate";
+export type MarkerTone = "green" | "yellow" | "red" | "slate";
 
 export function placeMarkerColor(opts: {
-  closed: boolean;
+  closureReportCount: number;
   likeCount: number;
   lastCheckInAt: Date | null;
   now?: Date;
 }): MarkerTone {
-  if (opts.closed) return "yellow";
+  if (opts.closureReportCount >= CLOSURE_CONFIRM_REPORTS) return "red";
+  if (opts.closureReportCount >= 1) return "yellow";
   const now = opts.now ?? new Date();
   const recent =
     opts.lastCheckInAt != null &&
@@ -65,12 +55,13 @@ export function markerHex(color: MarkerTone): string {
       return "#1faa5c";
     case "yellow":
       return "#e6b800";
+    case "red":
+      return "#d64545";
     default:
       return "#5b6570";
   }
 }
 
-/** e.g. "たった今" / "12分前" / "3時間前" / "2日前" */
 export function formatTimeAgo(at: Date | string | null | undefined, now = new Date()): string {
   if (!at) return "まだなし";
   const t = typeof at === "string" ? new Date(at) : at;

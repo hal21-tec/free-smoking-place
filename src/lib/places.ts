@@ -1,6 +1,7 @@
 import type { SmokingPlace, Review, Like, CheckIn, User } from "@/generated/prisma/client";
 import {
   CHECKIN_COOLDOWN_MS,
+  CLOSURE_CONFIRM_REPORTS,
   formatTimeAgo,
   placeMarkerColor,
   type MarkerTone,
@@ -37,11 +38,14 @@ export type PlaceDto = {
   checkInCount: number;
   scanCount: number;
   color: MarkerTone;
-  closed: boolean;
+  /** any closure report */
+  closedReported: boolean;
+  /** 2+ distinct reporters → confirmed closed */
+  closedConfirmed: boolean;
+  closureReportCount: number;
   lastCheckInAt: string | null;
   lastCheckInLabel: string;
   likedByMe: boolean;
-  /** True while this user is within the 3h cooldown for this place */
   checkInCooldownActive: boolean;
   checkInCooldownUntil: string | null;
   myReview: { rating: number; comment: string | null } | null;
@@ -87,9 +91,11 @@ export function toPlaceDto(
       ? new Date(myLast.getTime() + CHECKIN_COOLDOWN_MS).toISOString()
       : null;
 
-  const closed =
-    (place._count?.closureReports ?? place.closureReports?.length ?? 0) > 0;
+  const closureReportCount =
+    place._count?.closureReports ?? place.closureReports?.length ?? 0;
   const likeCount = place._count?.likes ?? place.likes.length;
+  const closedConfirmed = closureReportCount >= CLOSURE_CONFIRM_REPORTS;
+  const closedReported = closureReportCount >= 1;
 
   return {
     id: place.id,
@@ -107,12 +113,14 @@ export function toPlaceDto(
     checkInCount: place._count?.checkIns ?? checkIns.length,
     scanCount: place._count?.scans ?? 0,
     color: placeMarkerColor({
-      closed,
+      closureReportCount,
       likeCount,
       lastCheckInAt: lastCheckIn,
       now,
     }),
-    closed,
+    closedReported,
+    closedConfirmed,
+    closureReportCount,
     lastCheckInAt: lastCheckIn?.toISOString() ?? null,
     lastCheckInLabel: formatTimeAgo(lastCheckIn, now),
     likedByMe: currentUserId

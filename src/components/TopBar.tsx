@@ -8,7 +8,6 @@ import { demoLabel } from "@/lib/demo";
 type Props = {
   onPost: () => void;
   placeCount: number;
-  /** bump to refetch stats after like / check-in */
   refreshKey?: number;
 };
 
@@ -16,6 +15,7 @@ type MeStats = {
   name: string;
   points: number;
   likesReceived: number;
+  placesPosted: number;
 };
 
 export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
@@ -35,6 +35,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
         name: data.user.name,
         points: data.user.points,
         likesReceived: data.user.likesReceived ?? 0,
+        placesPosted: data.user.placesPosted ?? 0,
       });
     } catch {
       /* keep */
@@ -58,6 +59,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
   const name = stats?.name ?? session?.user?.name ?? "—";
   const points = stats?.points ?? session?.user?.points ?? 0;
   const likes = stats?.likesReceived ?? 0;
+  const registered = stats?.placesPosted ?? 0;
 
   return (
     <header className="relative z-30 w-full shrink-0 border-b border-black/10 bg-[var(--panel)] safe-top">
@@ -68,13 +70,15 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
           </p>
           {session?.user ? (
             <p className="mt-0.5 break-words text-[clamp(0.65rem,2.4vw,0.75rem)] leading-snug text-[var(--muted)]">
+              喫煙所 {placeCount.toLocaleString("ja-JP")}
+              {" · "}
               <span className="font-medium text-[var(--ink)]">{name}</span>
               {" · "}
               {points.toLocaleString("ja-JP")}pt
               {" · "}
               いいね {likes.toLocaleString("ja-JP")}
               {" · "}
-              喫煙所 {placeCount.toLocaleString("ja-JP")}
+              登録済 {registered.toLocaleString("ja-JP")}
             </p>
           ) : (
             <p className="mt-0.5 text-[clamp(0.65rem,2.4vw,0.75rem)] text-[var(--muted)]">
