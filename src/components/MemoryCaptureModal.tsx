@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PlaceDto } from "@/lib/places";
 
 type Props = {
@@ -10,21 +11,52 @@ type Props = {
   onSaved: (place: PlaceDto) => void;
 };
 
-async function compressToJpeg(file: File, maxEdge = 640, quality = 0.82): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
+/** Keep overlay inside the visible viewport (same approach as PostPlaceModal). */
+function useVisualViewportBox() {
+  const [box, setBox] = useState({ top: 0, height: 0 });
+
+  useEffect(() => {
+    const sync = () => {
+      const vv = window.visualViewport;
+      if (!vv) {
+        setBox({ top: 0, height: window.innerHeight });
+        return;
+      }
+      setBox({ top: vv.offsetTop, height: vv.height });
+    };
+    sync();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", sync);
+    vv?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      vv?.removeEventListener("resize", sync);
+      vv?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  return box;
+}
+
+/** Center-crop to square JPEG (max edge). */
+async function frameToSquareJpeg(
+  source: CanvasImageSource,
+  sw: number,
+  sh: number,
+  maxEdge = 640,
+  quality = 0.82,
+): Promise<Blob> {
+  const side = Math.min(sw, sh);
+  const sx = Math.max(0, Math.floor((sw - side) / 2));
+  const sy = Math.max(0, Math.floor((sh - side) / 2));
+  const out = Math.min(maxEdge, side);
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = out;
+  canvas.height = out;
   const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bitmap.close();
-    throw new Error("canvas unavailable");
-  }
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
+  if (!ctx) throw new Error("canvas unavailable");
+  ctx.drawImage(source, sx, sy, side, side, 0, 0, out, out);
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", quality),
   );
@@ -33,28 +65,106 @@ async function compressToJpeg(file: File, maxEdge = 640, quality = 0.82): Promis
 }
 
 export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Props) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [fileBlob, setFileBlob] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(true);
+  const [cameraOk, setCameraOk] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const viewport = useVisualViewportBox();
 
-  const onPick = async (file: File | null) => {
-    if (!file) return;
+  const attachStream = async (stream: MediaStream) => {
+    streamRef.current = stream;
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = stream;
+    await video.play().catch(() => null);
+  };
+
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraOk(false);
+  };
+
+  const startCamera = async () => {
+    setCameraBusy(true);
+    setCameraOk(false);
     setMsg(null);
     try {
-      const compressed = await compressToJpeg(file);
-      if (preview) URL.revokeObjectURL(preview);
-      setFileBlob(compressed);
-      setPreview(URL.createObjectURL(compressed));
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMsg("この端末ではカメラを使えません");
+        return;
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
+      });
+      streamRef.current = stream;
+      // Wait a frame so <video> is mounted after leaving preview
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      await attachStream(stream);
+      setCameraOk(true);
     } catch {
-      setMsg("画像の読み込みに失敗しました");
+      setMsg("カメラの許可が必要です");
+      setCameraOk(false);
+    } finally {
+      setCameraBusy(false);
     }
+  };
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    void startCamera();
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start once after portal mount
+  }, [mounted]);
+
+  const snap = async () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth < 2) {
+      setMsg("カメラの準備ができていません");
+      return;
+    }
+    setMsg(null);
+    try {
+      const blob = await frameToSquareJpeg(video, video.videoWidth, video.videoHeight);
+      if (preview) URL.revokeObjectURL(preview);
+      setFileBlob(blob);
+      setPreview(URL.createObjectURL(blob));
+      stopCamera();
+    } catch {
+      setMsg("撮影に失敗しました");
+    }
+  };
+
+  const retake = async () => {
+    if (preview) URL.revokeObjectURL(preview);
+    setPreview(null);
+    setFileBlob(null);
+    await startCamera();
   };
 
   const upload = async () => {
     if (!fileBlob) {
-      setMsg("写真を選んでください");
+      setMsg("先に撮影してください");
       return;
     }
     setBusy(true);
@@ -71,6 +181,7 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
         setMsg(data.error ?? "アップロードに失敗しました");
         return;
       }
+      stopCamera();
       onSaved(data.place);
       onClose();
     } catch {
@@ -80,69 +191,109 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center">
+  const handleClose = () => {
+    stopCamera();
+    if (preview) URL.revokeObjectURL(preview);
+    onClose();
+  };
+
+  const height = viewport.height > 0 ? viewport.height : undefined;
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div
+      className="fixed left-0 right-0 z-[90] flex justify-center overflow-y-auto bg-black/45 px-3 py-3"
+      style={{
+        top: viewport.top,
+        height: height ?? "100dvh",
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="memory-capture-title"
-        className="w-full max-w-sm rounded-lg bg-[var(--panel)] p-4 shadow-2xl"
+        className="my-auto flex w-full max-w-sm flex-col overflow-hidden rounded-lg bg-[var(--panel)] p-4 shadow-2xl"
+        style={{ maxHeight: height ? Math.max(220, height - 24) : "90dvh" }}
       >
-        <h2
-          id="memory-capture-title"
-          className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)]"
-        >
-          メモリーを残す
-        </h2>
-        <p className="mt-1 text-xs text-[var(--muted)]">{placeTitle}</p>
-        <p className="mt-3 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
-          <span className="font-semibold text-[#b45309]">映り込み注意</span>
-          — 顔・他人・看板などは避け、たばこ・ライター・灰皿など喫煙の小物を中心に撮ってください。任意です。スキップ可。
-        </p>
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => void onPick(e.target.files?.[0] ?? null)}
-        />
-
-        {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={preview}
-            alt="プレビュー"
-            className="mt-3 max-h-48 w-full rounded-md object-cover"
-          />
-        ) : (
+        <div className="mb-2 flex shrink-0 items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2
+              id="memory-capture-title"
+              className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
+            >
+              メモリーを残す
+            </h2>
+            <p className="mt-1 text-xs text-[var(--muted)]">{placeTitle}</p>
+          </div>
           <button
             type="button"
-            onClick={() => inputRef.current?.click()}
-            className="btn-like mt-3 flex h-36 w-full items-center justify-center rounded-md border border-dashed border-[var(--line)] bg-[var(--bg)] text-sm text-[var(--muted)] shadow-sm"
+            onClick={handleClose}
+            className="btn-like flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--panel)] text-lg text-[var(--ink)] shadow-sm"
+            aria-label="閉じる"
           >
-            カメラ / アルバム
+            ✕
           </button>
-        )}
+        </div>
 
-        {preview && (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="btn-like mt-2 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] py-2 text-xs text-[var(--ink)] shadow-sm"
-          >
-            撮り直す
-          </button>
-        )}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          <p className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
+            <span className="font-semibold text-[#b45309]">映り込み注意</span>
+            — 顔・他人・看板などは避け、たばこ・ライター・灰皿など喫煙の小物を中心に撮ってください。任意です。スキップ可。
+          </p>
 
-        {msg && <p className="mt-2 text-center text-xs text-[#dc2626]">{msg}</p>}
+          <div className="mx-auto w-full max-w-[min(100%,320px)] overflow-hidden rounded-md bg-black">
+            <div className="relative aspect-square w-full">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className={`absolute inset-0 h-full w-full object-cover ${preview ? "hidden" : ""}`}
+              />
+              {preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview}
+                  alt="プレビュー"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : null}
+            </div>
+          </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+          {cameraBusy && !preview ? (
+            <p className="text-center text-[11px] text-[var(--muted)]">カメラ起動中…</p>
+          ) : null}
+
+          {!preview ? (
+            <button
+              type="button"
+              disabled={cameraBusy || !cameraOk}
+              onClick={() => void snap()}
+              className="btn-like w-full rounded-md border border-transparent bg-[var(--accent)] py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              シャッター
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void retake()}
+              className="btn-like w-full rounded-md border border-[var(--line)] bg-[var(--panel)] py-2.5 text-sm text-[var(--ink)] shadow-sm"
+            >
+              撮り直す
+            </button>
+          )}
+
+          {msg && <p className="text-center text-xs text-[#dc2626]">{msg}</p>}
+        </div>
+
+        <div className="mt-3 grid shrink-0 grid-cols-2 gap-2 border-t border-black/5 pt-3">
           <button
             type="button"
             disabled={busy}
-            onClick={onClose}
+            onClick={handleClose}
             className="btn-like min-h-11 rounded-md border border-[var(--line)] bg-[var(--panel)] text-sm shadow-sm"
           >
             スキップ
@@ -158,6 +309,8 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
+

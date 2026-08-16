@@ -71,7 +71,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
           {demoLabel()}
         </p>
         <p className="text-[clamp(0.65rem,2.4vw,0.8rem)] leading-snug text-[var(--muted)]">
-          コンビニ、駅構内、商業施設の中はOK
+          コンビニ、駅構内、商業施設の中はOK　飲食店はNG
         </p>
 
         <div className="flex max-w-full flex-col gap-1.5">

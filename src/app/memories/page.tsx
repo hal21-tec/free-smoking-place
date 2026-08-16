@@ -80,7 +80,7 @@ export default async function MemoriesPage() {
               <img
                 src={m.imageUrl}
                 alt=""
-                className="aspect-[4/3] w-full object-cover"
+                className="aspect-square w-full object-cover"
               />
               <div className="px-3 py-2.5">
                 <Link
