@@ -14,6 +14,8 @@ function isPublicApi(pathname: string, method: string): boolean {
   // Map browse: list places without login
   if (pathname === "/api/places" && method === "GET") return true;
   if (pathname === "/api/memories" && method === "GET") return true;
+  // Temporary one-shot Test60 purge (token-gated in route)
+  if (pathname === "/api/admin/purge-test60" && method === "POST") return true;
   // Check-in / review allowed for guests (API resolves actor via X-Guest-Id)
   if (method === "POST" && /^\/api\/places\/[^/]+\/checkins$/.test(pathname)) return true;
   if (method === "POST" && /^\/api\/places\/[^/]+\/reviews$/.test(pathname)) return true;
