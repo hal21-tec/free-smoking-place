@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PlaceDto } from "@/lib/places";
+import { LoadingDots } from "./LoadingDots";
 
 type Props = {
   userPos: { lat: number; lng: number } | null;
@@ -246,9 +247,10 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
           <button
             type="submit"
             disabled={busy || !coords}
+            aria-busy={busy}
             className="btn-like w-full rounded-md border border-transparent bg-[var(--accent)] py-2.5 text-sm font-medium text-white shadow-sm disabled:opacity-60"
           >
-            {busy ? "投稿中…" : "投稿する"}
+            {busy ? <LoadingDots label="投稿中" /> : "投稿する"}
           </button>
         </div>
       </form>

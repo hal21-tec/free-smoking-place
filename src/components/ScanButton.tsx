@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { PlaceDto } from "@/lib/places";
+import { LoadingDots } from "./LoadingDots";
 
 export type ScanHit = { place: PlaceDto; distanceM: number };
 
@@ -128,7 +129,7 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
         aria-busy={scanning}
         className="btn-like w-full rounded-md border border-transparent bg-[var(--ink)] px-4 py-3 text-sm font-semibold text-[var(--bg)] shadow-lg disabled:opacity-60"
       >
-        {scanning ? "スキャン中…" : "付近をスキャン"}
+        {scanning ? <LoadingDots label="スキャン中" /> : "付近をスキャン"}
       </button>
       {result && (
         <p className="rounded-md bg-[var(--panel)]/95 px-3 py-2 text-center text-xs text-[var(--muted)]">

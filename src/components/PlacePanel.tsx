@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { PlaceDto } from "@/lib/places";
 import { CHECKIN_RADIUS_M, formatCooldownLeft } from "@/lib/points";
 import { guestHeaders } from "@/lib/guest-client";
+import { LoadingDots } from "./LoadingDots";
 import { MemoryCaptureModal } from "./MemoryCaptureModal";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -56,7 +57,9 @@ export function PlacePanel({
   const [rating, setRating] = useState(place.myReview?.rating ?? 4);
   const [comment, setComment] = useState(place.myReview?.comment ?? "");
   const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState<"closure" | "delete" | null>(null);
+  const [busyAction, setBusyAction] = useState<
+    "like" | "checkin" | "closure" | "delete" | "review" | "memory" | null
+  >(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [msgTone, setMsgTone] = useState<"normal" | "error">("normal");
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -83,6 +86,7 @@ export function PlacePanel({
       return;
     }
     setBusy(true);
+    setBusyAction("like");
     try {
       const res = await fetch(`/api/places/${place.id}/likes`, { method: "POST" });
       const data = await res.json();
@@ -94,6 +98,7 @@ export function PlacePanel({
       await refreshSession();
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -111,6 +116,7 @@ export function PlacePanel({
     }
 
     setBusy(true);
+    setBusyAction("checkin");
     setMsg(null);
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -149,6 +155,7 @@ export function PlacePanel({
       setMsg("位置情報の取得に失敗しました");
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -160,6 +167,7 @@ export function PlacePanel({
     if (!place.memory) return;
     if (!window.confirm("このメモリー写真を削除しますか？")) return;
     setBusy(true);
+    setBusyAction("memory");
     setMsgTone("normal");
     try {
       const res = await fetch(`/api/places/${place.id}/memory`, { method: "DELETE" });
@@ -169,13 +177,14 @@ export function PlacePanel({
         setMsg(data.error ?? "削除に失敗しました");
         return;
       }
-      onUpdated(data.place);
+      onUpdated({ ...place, memory: null });
       setMsg("メモリーを削除しました");
     } catch {
       setMsgTone("error");
       setMsg("削除に失敗しました");
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -261,6 +270,7 @@ export function PlacePanel({
 
   const review = async () => {
     setBusy(true);
+    setBusyAction("review");
     try {
       const res = await fetch(`/api/places/${place.id}/reviews`, {
         method: "POST",
@@ -279,16 +289,22 @@ export function PlacePanel({
       await refreshSession();
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
-  const checkInLabel = place.checkInCooldownActive
-    ? `登録済（${
+  const checkInLabel =
+    busyAction === "checkin" ? (
+      <LoadingDots label="チェックイン中" />
+    ) : place.checkInCooldownActive ? (
+      `登録済（${
         place.checkInCooldownUntil
           ? formatCooldownLeft(new Date(place.checkInCooldownUntil).getTime())
           : "3時間後"
       }）`
-    : "チェックイン";
+    ) : (
+      "チェックイン"
+    );
 
   const reviewList = place.reviews ?? [];
 
@@ -369,6 +385,11 @@ export function PlacePanel({
                 不適切として削除
               </button>
             ) : null}
+            {busyAction === "memory" ? (
+              <p className="mt-1 text-[10px] text-[var(--muted)]">
+                <LoadingDots label="削除中" />
+              </p>
+            ) : null}
           </div>
         </div>
       )}
@@ -389,7 +410,7 @@ export function PlacePanel({
           <button
             type="button"
             disabled={busy}
-            aria-busy={busy}
+            aria-busy={busyAction === "like"}
             onClick={like}
             className={`btn-like min-h-11 rounded-md border px-3 py-2 text-sm shadow-sm ${
               place.likedByMe
@@ -397,13 +418,19 @@ export function PlacePanel({
                 : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]"
             }`}
           >
-            {place.likedByMe ? "お気に入り済" : "お気に入り登録"}
+            {busyAction === "like" ? (
+              <LoadingDots label="処理中" />
+            ) : place.likedByMe ? (
+              "お気に入り済"
+            ) : (
+              "お気に入り登録"
+            )}
           </button>
         )}
         <button
           type="button"
           disabled={busy || place.checkInCooldownActive}
-          aria-busy={busy}
+          aria-busy={busyAction === "checkin"}
           onClick={checkIn}
           className={`btn-like min-h-11 rounded-md border px-2 py-2 text-sm leading-tight shadow-sm ${
             place.checkInCooldownActive
@@ -417,7 +444,7 @@ export function PlacePanel({
           <button
             type="button"
             disabled={busy}
-            aria-busy={busy}
+            aria-busy={busyAction === "closure"}
             onClick={reportClosed}
             className={`btn-like min-h-11 rounded-md border border-transparent px-3 py-2 text-sm font-medium shadow-sm ${
               isMine ? "" : "col-span-2"
@@ -427,24 +454,30 @@ export function PlacePanel({
                 : "bg-[#d64545] text-white"
             } disabled:opacity-70`}
           >
-            {busyAction === "closure"
-              ? "処理中…"
-              : place.reportedClosedByMe
-                ? "閉鎖報告を取消"
-                : "閉鎖報告"}
+            {busyAction === "closure" ? (
+              <LoadingDots label="処理中" />
+            ) : place.reportedClosedByMe ? (
+              "閉鎖報告を取消"
+            ) : (
+              "閉鎖報告"
+            )}
           </button>
         )}
         {place.canDeleteClosed && (
           <button
             type="button"
             disabled={busy}
-            aria-busy={busy}
+            aria-busy={busyAction === "delete"}
             onClick={deleteClosedPlace}
             className={`btn-like min-h-11 rounded-md border border-transparent bg-[#7f1d1d] px-3 py-2 text-sm font-medium text-white shadow-sm disabled:opacity-70 ${
               isMine ? "" : "col-span-2"
             }`}
           >
-            {busyAction === "delete" ? "処理中…" : "閉鎖スポットを削除"}
+            {busyAction === "delete" ? (
+              <LoadingDots label="処理中" />
+            ) : (
+              "閉鎖スポットを削除"
+            )}
           </button>
         )}
         {place.closedConfirmed && place.reportedClosedByMe && (
@@ -522,11 +555,17 @@ export function PlacePanel({
             <button
               type="button"
               disabled={busy}
-              aria-busy={busy}
+              aria-busy={busyAction === "review"}
               onClick={review}
               className="btn-like w-full rounded-md border border-transparent bg-[var(--accent)] py-2.5 text-sm font-medium text-white shadow-sm disabled:opacity-60"
             >
-              {place.myReview ? "レビューを更新" : "レビューを送る"}
+              {busyAction === "review" ? (
+                <LoadingDots label="送信中" />
+              ) : place.myReview ? (
+                "レビューを更新"
+              ) : (
+                "レビューを送る"
+              )}
             </button>
           </div>
         )}
@@ -549,8 +588,8 @@ export function PlacePanel({
           placeId={place.id}
           placeTitle={place.title}
           onClose={() => setMemoryOpen(false)}
-          onSaved={(updated) => {
-            onUpdated(updated);
+          onSaved={(memory) => {
+            onUpdated({ ...place, memory });
             setMsg("メモリーを保存しました");
           }}
         />

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { PlaceDto } from "@/lib/places";
 import { CHECKIN_RADIUS_M } from "@/lib/points";
 import { guestHeaders } from "@/lib/guest-client";
+import { LoadingDots } from "./LoadingDots";
 
 type Props = {
   place: PlaceDto;
@@ -94,7 +95,7 @@ export function QuickCheckInBanner({
         onClick={() => void checkIn()}
         className="btn-like mt-2 w-full rounded-md border border-transparent bg-[var(--accent)] py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-60"
       >
-        {busy ? "処理中…" : "ここへチェックイン"}
+        {busy ? <LoadingDots label="処理中" /> : "ここへチェックイン"}
       </button>
       <button
         type="button"

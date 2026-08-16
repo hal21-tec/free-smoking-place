@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { PlaceDto } from "@/lib/places";
+import type { PlaceMemoryDto } from "@/lib/places";
+import { LoadingDots } from "./LoadingDots";
 
 type Props = {
   placeId: string;
   placeTitle: string;
   onClose: () => void;
-  onSaved: (place: PlaceDto) => void;
+  onSaved: (memory: PlaceMemoryDto) => void;
 };
 
 /** Keep overlay inside the visible viewport (same approach as PostPlaceModal). */
@@ -44,8 +45,8 @@ async function frameToSquareJpeg(
   source: CanvasImageSource,
   sw: number,
   sh: number,
-  maxEdge = 640,
-  quality = 0.82,
+  maxEdge = 480,
+  quality = 0.72,
 ): Promise<Blob> {
   const side = Math.min(sw, sh);
   const sx = Math.max(0, Math.floor((sw - side) / 2));
@@ -181,8 +182,12 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
         setMsg(data.error ?? "アップロードに失敗しました");
         return;
       }
+      if (!data.memory) {
+        setMsg("保存結果を取得できませんでした");
+        return;
+      }
       stopCamera();
-      onSaved(data.place);
+      onSaved(data.memory as PlaceMemoryDto);
       onClose();
     } catch {
       setMsg("アップロードに失敗しました");
@@ -263,7 +268,9 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
           </div>
 
           {cameraBusy && !preview ? (
-            <p className="text-center text-[11px] text-[var(--muted)]">カメラ起動中…</p>
+            <p className="text-center text-[11px] text-[var(--muted)]">
+              <LoadingDots label="カメラ起動中" />
+            </p>
           ) : null}
 
           {!preview ? (
@@ -305,7 +312,7 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
             onClick={() => void upload()}
             className="btn-like min-h-11 rounded-md border border-transparent bg-[var(--accent)] text-sm font-semibold text-white shadow-sm disabled:opacity-50"
           >
-            {busy ? "送信中…" : "投稿する"}
+            {busy ? <LoadingDots label="送信中" /> : "投稿する"}
           </button>
         </div>
       </div>

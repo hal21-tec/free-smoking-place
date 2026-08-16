@@ -1,16 +1,16 @@
 import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/api-guard";
+import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
-import { toPlaceDto } from "@/lib/places";
-import { placeDetailInclude } from "@/lib/place-query";
 import { clearPlaceMemory } from "@/lib/place-memory";
 import { clientIp, rateLimitAllow } from "@/lib/rate-limit";
 import { CHECKIN_COOLDOWN_MS } from "@/lib/points";
+import type { PlaceMemoryDto } from "@/lib/places";
 
 type Params = { params: Promise<{ id: string }> };
 
-const MAX_BYTES = 1_200_000; // ~1.2MB after client compress
+const MAX_BYTES = 700_000; // ~0.7MB after client compress (square ~480px)
 const ALLOWED = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 /** Attach optional memory photo after a successful logged-in check-in. */
@@ -31,13 +31,17 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const { id: placeId } = await params;
-  const place = await prisma.smokingPlace.findUnique({ where: { id: placeId } });
+  const place = await prisma.smokingPlace.findUnique({
+    where: { id: placeId },
+    select: { id: true },
+  });
   if (!place) {
     return NextResponse.json({ error: "喫煙所が見つかりません" }, { status: 404 });
   }
 
   const recent = await prisma.checkIn.findUnique({
     where: { userId_placeId: { userId: gate.user.id, placeId } },
+    select: { createdAt: true },
   });
   if (!recent) {
     return NextResponse.json(
@@ -65,8 +69,12 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "画像が大きすぎます" }, { status: 413 });
   }
 
-  // Replace any residual memory (normally cleared on check-in already)
-  await clearPlaceMemory(placeId);
+  // Usually already cleared on check-in; only wipe if something remains.
+  const leftover = await prisma.placeMemory.findUnique({
+    where: { placeId },
+    select: { id: true },
+  });
+  if (leftover) await clearPlaceMemory(placeId);
 
   const blob = await put(`memories/${placeId}/${gate.user.id}-${Date.now()}.jpg`, file, {
     access: "public",
@@ -75,21 +83,31 @@ export async function POST(req: Request, { params }: Params) {
     token: process.env.BLOB_READ_WRITE_TOKEN,
   });
 
-  await prisma.placeMemory.create({
+  const created = await prisma.placeMemory.create({
     data: {
       placeId,
       userId: gate.user.id,
       imageUrl: blob.url,
       pathname: blob.pathname,
     },
+    select: {
+      id: true,
+      imageUrl: true,
+      userId: true,
+      createdAt: true,
+    },
   });
 
-  const updated = await prisma.smokingPlace.findUniqueOrThrow({
-    where: { id: placeId },
-    include: placeDetailInclude,
-  });
+  const memory: PlaceMemoryDto = {
+    id: created.id,
+    imageUrl: created.imageUrl,
+    userId: created.userId,
+    userName: displayUserName(gate.user.name),
+    createdAt: created.createdAt.toISOString(),
+  };
 
-  return NextResponse.json({ place: toPlaceDto(updated, gate.user.id) });
+  // Light response — client merges into existing place (avoids heavy place refetch).
+  return NextResponse.json({ memory });
 }
 
 /** Any logged-in user can remove an inappropriate memory photo. */
@@ -103,17 +121,15 @@ export async function DELETE(req: Request, { params }: Params) {
   }
 
   const { id: placeId } = await params;
-  const place = await prisma.smokingPlace.findUnique({ where: { id: placeId } });
+  const place = await prisma.smokingPlace.findUnique({
+    where: { id: placeId },
+    select: { id: true },
+  });
   if (!place) {
     return NextResponse.json({ error: "喫煙所が見つかりません" }, { status: 404 });
   }
 
   await clearPlaceMemory(placeId);
 
-  const updated = await prisma.smokingPlace.findUniqueOrThrow({
-    where: { id: placeId },
-    include: placeDetailInclude,
-  });
-
-  return NextResponse.json({ place: toPlaceDto(updated, gate.user.id) });
+  return NextResponse.json({ ok: true, placeId });
 }
