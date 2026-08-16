@@ -242,10 +242,25 @@ export function MemoryCaptureModal({ placeId, placeTitle, onClose, onSaved }: Pr
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-          <p className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
-            <span className="font-semibold text-[#b45309]">映り込み注意</span>
-            — 顔・他人・看板などは避け、たばこ・ライター・灰皿など喫煙の小物を中心に撮ってください。任意です。スキップ可。
-          </p>
+          <div className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
+            <p className="text-[11px] leading-relaxed text-[var(--ink)]">
+              <span className="font-semibold text-[#b45309]">映り込み注意</span>
+              — 顔・他人・看板などは避けてください。任意・スキップ可。
+            </p>
+            <div className="mt-2 flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/memory-guide.png"
+                alt="撮影例：たばこ・灰皿、たばこの箱"
+                className="h-14 w-auto max-w-[55%] shrink-0 rounded border border-[var(--line)] bg-white object-contain px-1"
+              />
+              <p className="min-w-0 text-[11px] leading-snug text-[var(--muted)]">
+                <span className="font-medium text-[var(--ink)]">こんな写真でOK</span>
+                <br />
+                たばこ・ライター・灰皿・箱など、喫煙の小物を中心に。
+              </p>
+            </div>
+          </div>
 
           <div className="mx-auto w-full max-w-[min(100%,320px)] overflow-hidden rounded-md bg-black">
             <div className="relative aspect-square w-full">
