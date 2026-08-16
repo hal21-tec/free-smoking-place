@@ -33,3 +33,51 @@ export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
+
+let schemaReady: Promise<void> | null = null;
+
+/** Idempotent schema fixes for rolling deploys (Turso / SQLite). */
+export function ensureSchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      try {
+        await prisma.$executeRawUnsafe(
+          "ALTER TABLE SmokingPlace ADD COLUMN ecigOnly INTEGER NOT NULL DEFAULT 0",
+        );
+      } catch {
+        /* column already exists */
+      }
+      try {
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS PlaceMemory (
+            id TEXT PRIMARY KEY NOT NULL,
+            imageUrl TEXT NOT NULL,
+            pathname TEXT,
+            createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            placeId TEXT NOT NULL UNIQUE,
+            userId TEXT NOT NULL,
+            FOREIGN KEY (placeId) REFERENCES SmokingPlace(id) ON DELETE CASCADE,
+            FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE
+          )
+        `);
+      } catch {
+        /* ignore */
+      }
+      try {
+        await prisma.$executeRawUnsafe(
+          "CREATE INDEX IF NOT EXISTS PlaceMemory_userId_idx ON PlaceMemory(userId)",
+        );
+      } catch {
+        /* ignore */
+      }
+      try {
+        await prisma.$executeRawUnsafe(
+          "CREATE INDEX IF NOT EXISTS PlaceMemory_createdAt_idx ON PlaceMemory(createdAt)",
+        );
+      } catch {
+        /* ignore */
+      }
+    })();
+  }
+  return schemaReady;
+}

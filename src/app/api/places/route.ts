@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, ensureSchema } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { placeDetailInclude } from "@/lib/place-query";
+import { optionalActorId, requireActiveUser } from "@/lib/api-guard";
+import { grantPointsOnce } from "@/lib/grant-points";
+import { POINTS } from "@/lib/points";
+import { reverseGeocodeAddress } from "@/lib/geocode";
 
 const createSchema = z.object({
   title: z.string().min(1).max(80),
@@ -14,10 +17,13 @@ const createSchema = z.object({
   placeType: z
     .enum(["outdoor", "indoor", "roof", "station", "other"])
     .default("outdoor"),
+  ecigOnly: z.boolean().optional().default(false),
 });
 
-export async function GET() {
-  const session = await auth();
+export async function GET(req: Request) {
+  await ensureSchema();
+  const actorId = await optionalActorId(req);
+
   const [places, total] = await Promise.all([
     prisma.smokingPlace.findMany({
       include: placeDetailInclude,
@@ -29,15 +35,14 @@ export async function GET() {
 
   return NextResponse.json({
     total,
-    places: places.map((p) => toPlaceDto(p, session?.user?.id ?? null)),
+    places: places.map((p) => toPlaceDto(p, actorId)),
   });
 }
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
-  }
+  await ensureSchema();
+  const gate = await requireActiveUser();
+  if (gate.error) return gate.error;
 
   const body = await req.json().catch(() => null);
   const parsed = createSchema.safeParse(body);
@@ -45,18 +50,35 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "入力内容を確認してください" }, { status: 400 });
   }
 
-  const place = await prisma.smokingPlace.create({
-    data: {
-      title: parsed.data.title,
-      description: parsed.data.description ?? null,
-      latitude: parsed.data.latitude,
-      longitude: parsed.data.longitude,
-      address: parsed.data.address ?? null,
-      placeType: parsed.data.placeType,
-      authorId: session.user.id,
-    },
-    include: placeDetailInclude,
+  const clientAddress = parsed.data.address?.trim() || null;
+  const geocoded = await reverseGeocodeAddress(
+    parsed.data.latitude,
+    parsed.data.longitude,
+  );
+  const address = geocoded || clientAddress;
+
+  const place = await prisma.$transaction(async (tx) => {
+    const created = await tx.smokingPlace.create({
+      data: {
+        title: parsed.data.title,
+        description: parsed.data.description ?? null,
+        latitude: parsed.data.latitude,
+        longitude: parsed.data.longitude,
+        address,
+        placeType: parsed.data.placeType,
+        ecigOnly: parsed.data.ecigOnly ?? false,
+        authorId: gate.user.id,
+      },
+      include: placeDetailInclude,
+    });
+    await grantPointsOnce(
+      tx,
+      gate.user.id,
+      POINTS.PLACE_POSTED,
+      `place_post:${created.id}`,
+    );
+    return created;
   });
 
-  return NextResponse.json({ place: toPlaceDto(place, session.user.id) }, { status: 201 });
+  return NextResponse.json({ place: toPlaceDto(place, gate.user.id) }, { status: 201 });
 }

@@ -1,14 +1,31 @@
 export const POINTS = {
+  /**
+   * Reward for posting a new smoking place.
+   * Registration is the hard work — bonus must beat “just checking in”.
+   */
+  PLACE_POSTED: 50,
+  /** Ongoing owner value when others discover the spot via scan. */
   SCAN_HIT_AUTHOR: 10,
-  REVIEW_RECEIVED: 2,
-  LIKE_RECEIVED: 50,
-  CHECKIN_SELF: 1,
-  CHECKIN_RECEIVED: 50,
+  REVIEW_RECEIVED: 12,
+  /** お気に入り登録されたときのオーナー報酬 */
+  LIKE_RECEIVED: 8,
+  CHECKIN_SELF: 2,
+  /** 他人がチェックインしたときのオーナー報酬（登録の付加価値） */
+  CHECKIN_RECEIVED: 20,
   FREE_SUB_THRESHOLD: Number(process.env.POINTS_FOR_FREE_SUB ?? 100),
 } as const;
 
 export const SCAN_RADIUS_M = 150;
 export const CHECKIN_RADIUS_M = 50;
+/**
+ * Legacy proximity for on-site actions. Closure reports are remote for now.
+ * Kept for UI copy / future on-site-only delete if we re-tighten.
+ */
+export const CLOSURE_RADIUS_M = 100;
+/**
+ * “煙”カバー半径。未カバー＝未開拓。自分が登録したスポットは赤煙。
+ */
+export const CLAIM_RADIUS_M = 70000;
 export const CHECKIN_COOLDOWN_MS = 3 * 60 * 60 * 1000;
 /** Green marker if last check-in is within this window */
 export const TRUST_RECENT_CHECKIN_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
@@ -66,19 +83,19 @@ export function placeMarkerColor(opts: {
 export function markerHex(color: MarkerTone): string {
   switch (color) {
     case "green":
-      return "#1faa5c"; // 直近チェックイン（3日以内）
+      return "#1faa5c";
     case "like3":
-      return "#1d5fbf"; // いいね多
+      return "#1d5fbf";
     case "like2":
       return "#4a8fd4";
     case "like1":
-      return "#7aa8d4"; // いいね少
+      return "#7aa8d4";
     case "yellow":
       return "#e6b800";
     case "red":
       return "#d64545";
     default:
-      return "#5b6570"; // いいね0
+      return "#5b6570";
   }
 }
 

@@ -29,6 +29,9 @@ export type BadgeStats = {
   scansDone: number;
   points: number;
   placesTrustedGreen: number;
+  yellowCards?: number;
+  redCards?: number;
+  ashSweeps?: number;
 };
 
 const G = (
@@ -83,7 +86,7 @@ export const BADGE_DEFS: BadgeDef[] = [
     id: "likes_given",
     name: "応援バッジ",
     icon: "👍",
-    description: "いいねを押した回数",
+    description: "お気に入り登録した回数",
     grades: G([
       [1, "ブロンズ"],
       [10, "シルバー"],
@@ -95,7 +98,7 @@ export const BADGE_DEFS: BadgeDef[] = [
     id: "likes_received",
     name: "人気バッジ",
     icon: "⭐",
-    description: "投稿がもらったいいね総数",
+    description: "投稿がもらったお気に入り総数",
     grades: G([
       [1, "ブロンズ"],
       [10, "シルバー"],
@@ -178,7 +181,7 @@ export const BADGE_DEFS: BadgeDef[] = [
     id: "social",
     name: "ソーシャルバッジ",
     icon: "🤝",
-    description: "いいね＋レビューの合計",
+    description: "お気に入り＋レビューの合計",
     grades: G([
       [3, "ブロンズ"],
       [20, "シルバー"],
@@ -189,12 +192,20 @@ export const BADGE_DEFS: BadgeDef[] = [
 
 function gradeFor(value: number, grades: BadgeGrade[]) {
   let current: BadgeGrade | null = null;
+  let next: BadgeGrade | null = grades[0] ?? null;
   for (const g of grades) {
-    if (value >= g.threshold) current = g;
+    if (value >= g.threshold) {
+      current = g;
+      next = null;
+    } else {
+      next = g;
+      break;
+    }
   }
-  const next = current
-    ? (grades.find((g) => g.level === current!.level + 1) ?? null)
-    : (grades[0] ?? null);
+  if (current && next === null) {
+    const idx = grades.findIndex((g) => g.level === current!.level);
+    next = grades[idx + 1] ?? null;
+  }
   return { current, next };
 }
 

@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, DM_Sans } from "next/font/google";
 import { Providers } from "@/components/Providers";
+import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/brand";
 import "./globals.css";
 
 const display = Fraunces({
@@ -16,8 +17,21 @@ const body = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Free smoking place",
-  description: "ユーザー投稿の喫煙所マップ。スキャンでポイント、広告なし。",
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  icons: {
+    icon: [{ url: "/icon.png", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png", type: "image/png" }],
+  },
+};
+
+/** Lock browser page zoom so the chrome/title frame is not pinch-zoomed/cut off. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

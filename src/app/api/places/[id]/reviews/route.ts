@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { POINTS } from "@/lib/points";
+import { grantPointsOnce } from "@/lib/grant-points";
 import { placeDetailInclude } from "@/lib/place-query";
+import { requireActor } from "@/lib/api-guard";
+import { clientIp, rateLimitAllow } from "@/lib/rate-limit";
 
 const schema = z.object({
   rating: z.number().int().min(1).max(5),
@@ -14,9 +16,14 @@ const schema = z.object({
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, { params }: Params) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+  const gate = await requireActor(req);
+  if (gate.error) return gate.error;
+
+  const rateKey = gate.user.isGuest
+    ? `review:guest:${gate.user.id}:${clientIp(req)}`
+    : `review:${gate.user.id}:${clientIp(req)}`;
+  if (!rateLimitAllow(rateKey, 30, 60_000)) {
+    return NextResponse.json({ error: "リクエストが多すぎます。少し待ってください" }, { status: 429 });
   }
 
   const { id: placeId } = await params;
@@ -33,15 +40,15 @@ export async function POST(req: Request, { params }: Params) {
 
   const existing = await prisma.review.findUnique({
     where: {
-      userId_placeId: { userId: session.user.id, placeId },
+      userId_placeId: { userId: gate.user.id, placeId },
     },
   });
 
   await prisma.$transaction(async (tx) => {
     await tx.review.upsert({
-      where: { userId_placeId: { userId: session.user.id, placeId } },
+      where: { userId_placeId: { userId: gate.user.id, placeId } },
       create: {
-        userId: session.user.id,
+        userId: gate.user.id,
         placeId,
         rating: parsed.data.rating,
         comment: parsed.data.comment ?? null,
@@ -52,27 +59,13 @@ export async function POST(req: Request, { params }: Params) {
       },
     });
 
-    // First review from someone else → author gets points
-    if (!existing && place.authorId !== session.user.id) {
-      const author = await tx.user.update({
-        where: { id: place.authorId },
-        data: { points: { increment: POINTS.REVIEW_RECEIVED } },
-      });
-      await tx.pointEvent.create({
-        data: {
-          userId: place.authorId,
-          amount: POINTS.REVIEW_RECEIVED,
-          reason: "review_received",
-        },
-      });
-      if (author.points >= POINTS.FREE_SUB_THRESHOLD && !author.isSubscribed) {
-        const expires = new Date();
-        expires.setMonth(expires.getMonth() + 1);
-        await tx.user.update({
-          where: { id: place.authorId },
-          data: { isSubscribed: true, subExpiresAt: expires },
-        });
-      }
+    if (!existing && place.authorId !== gate.user.id) {
+      await grantPointsOnce(
+        tx,
+        place.authorId,
+        POINTS.REVIEW_RECEIVED,
+        `review_from:${gate.user.id}:${placeId}`,
+      );
     }
   });
 
@@ -81,5 +74,5 @@ export async function POST(req: Request, { params }: Params) {
     include: placeDetailInclude,
   });
 
-  return NextResponse.json({ place: toPlaceDto(updated, session.user.id) });
+  return NextResponse.json({ place: toPlaceDto(updated, gate.user.id) });
 }

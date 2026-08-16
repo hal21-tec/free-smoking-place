@@ -1,13 +1,14 @@
 /**
- * Keep only the password-612 demo users and their places.
- * Deletes other users (cascades their places / likes / etc.).
+ * Keep only the four demo users and their places.
+ * Resets their password to the temporary 612 and requires password change.
  *
  * Usage:
- *   # with Turso vars in env, or temporarily in .env
  *   npx tsx prisma/cleanup-keep-612.ts
  */
 import "dotenv/config";
+import bcrypt from "bcryptjs";
 import { createScriptPrisma } from "./script-prisma";
+import { DEMO_TEMP_PASSWORD } from "../src/lib/auth-users";
 
 const KEEP_NAMES = ["maki", "ariyoshi", "jodai", "okawara"] as const;
 
@@ -25,7 +26,7 @@ async function main() {
   );
 
   if (keepIds.length === 0) {
-    throw new Error("No 612 demo users found. Run npm run db:seed:users first.");
+    throw new Error("No demo users found. Run npm run db:seed:users first.");
   }
 
   const deletedUsers = await prisma.user.deleteMany({
@@ -33,23 +34,32 @@ async function main() {
   });
   console.log("Deleted other users:", deletedUsers.count);
 
-  // Orphan safety: places not by keep users (should already cascade)
   const deletedPlaces = await prisma.smokingPlace.deleteMany({
     where: { authorId: { notIn: keepIds } },
   });
   console.log("Deleted other places:", deletedPlaces.count);
 
-  // Reset engagement noise for a clean demo (optional but clearer)
   await prisma.pointEvent.deleteMany();
   await prisma.scan.deleteMany();
   await prisma.checkIn.deleteMany();
   await prisma.like.deleteMany();
   await prisma.review.deleteMany();
+  await prisma.closureReport.deleteMany();
+
+  const passwordHash = await bcrypt.hash(DEMO_TEMP_PASSWORD, 10);
   await prisma.user.updateMany({
     where: { id: { in: keepIds } },
-    data: { points: 0, isSubscribed: false, subExpiresAt: null },
+    data: {
+      points: 0,
+      isSubscribed: false,
+      subExpiresAt: null,
+      passwordHash,
+      mustChangePassword: true,
+    },
   });
-  console.log("Cleared likes/checkins/scans/reviews/points for demo users");
+  console.log(
+    `Reset points + temp password ${DEMO_TEMP_PASSWORD} (mustChangePassword=true)`,
+  );
 
   const placeCount = await prisma.smokingPlace.count();
   const userCount = await prisma.user.count();

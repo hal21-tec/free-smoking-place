@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { ensureSchema, prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import {
   CHECKIN_COOLDOWN_MS,
@@ -9,15 +8,24 @@ import {
   formatCooldownLeft,
   POINTS,
 } from "@/lib/points";
-import { grantPoints } from "@/lib/grant-points";
+import { grantPoints, grantPointsOnce } from "@/lib/grant-points";
 import { placeDetailInclude } from "@/lib/place-query";
+import { requireActor } from "@/lib/api-guard";
+import { clientIp, rateLimitAllow } from "@/lib/rate-limit";
+import { clearPlaceMemory } from "@/lib/place-memory";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, { params }: Params) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+  await ensureSchema();
+  const gate = await requireActor(req);
+  if (gate.error) return gate.error;
+
+  const rateKey = gate.user.isGuest
+    ? `checkin:guest:${gate.user.id}:${clientIp(req)}`
+    : `checkin:${gate.user.id}:${clientIp(req)}`;
+  if (!rateLimitAllow(rateKey, 20, 60_000)) {
+    return NextResponse.json({ error: "リクエストが多すぎます。少し待ってください" }, { status: 429 });
   }
 
   const { id: placeId } = await params;
@@ -57,7 +65,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const existing = await prisma.checkIn.findUnique({
     where: {
-      userId_placeId: { userId: session.user.id, placeId },
+      userId_placeId: { userId: gate.user.id, placeId },
     },
   });
 
@@ -74,7 +82,9 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
 
-  const isOwnPlace = place.authorId === session.user.id;
+  const isOwnPlace = place.authorId === gate.user.id;
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const pointsGained = gate.user.isGuest ? 0 : POINTS.CHECKIN_SELF;
 
   await prisma.$transaction(async (tx) => {
     if (existing) {
@@ -90,7 +100,7 @@ export async function POST(req: Request, { params }: Params) {
     } else {
       await tx.checkIn.create({
         data: {
-          userId: session.user.id,
+          userId: gate.user.id,
           placeId,
           latitude: body.latitude!,
           longitude: body.longitude!,
@@ -99,16 +109,21 @@ export async function POST(req: Request, { params }: Params) {
       });
     }
 
-    await grantPoints(tx, session.user.id, POINTS.CHECKIN_SELF, "checkin_self");
+    if (!gate.user.isGuest) {
+      await grantPoints(tx, gate.user.id, POINTS.CHECKIN_SELF, "checkin_self");
+    }
     if (!isOwnPlace) {
-      await grantPoints(
+      await grantPointsOnce(
         tx,
         place.authorId,
         POINTS.CHECKIN_RECEIVED,
-        "checkin_received",
+        `checkin_from:${gate.user.id}:${placeId}:${dayKey}`,
       );
     }
   });
+
+  // Next check-in clears the previous memory photo (tagging style).
+  await clearPlaceMemory(placeId);
 
   const updated = await prisma.smokingPlace.findUniqueOrThrow({
     where: { id: placeId },
@@ -116,8 +131,9 @@ export async function POST(req: Request, { params }: Params) {
   });
 
   return NextResponse.json({
-    place: toPlaceDto(updated, session.user.id),
-    pointsGained: POINTS.CHECKIN_SELF,
+    place: toPlaceDto(updated, gate.user.id),
+    pointsGained,
     authorPointsGained: isOwnPlace ? 0 : POINTS.CHECKIN_RECEIVED,
+    canAddMemory: !gate.user.isGuest,
   });
 }

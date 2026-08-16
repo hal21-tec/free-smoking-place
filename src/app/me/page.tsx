@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { BadgeStatus } from "@/lib/badges";
+import { POINTS } from "@/lib/points";
 
 type MeResponse = {
   user: {
@@ -16,6 +17,7 @@ type MeResponse = {
     placesPosted: number;
     checkInsDone: number;
     closureReportsFiled: number;
+    weeklyPlaceUses?: number;
     isSubscribed: boolean;
     subExpiresAt: string | null;
     pointsForFreeSub: number;
@@ -26,12 +28,21 @@ type MeResponse = {
 };
 
 const REASON_LABEL: Record<string, string> = {
-  scan_hit: "スキャンヒット（投稿者）",
-  review_received: "レビュー獲得",
-  like_received: "いいね獲得（+50）",
   checkin_self: "チェックイン",
-  checkin_received: "チェックイン獲得（投稿者 +50）",
 };
+
+function reasonLabel(reason: string): string {
+  if (REASON_LABEL[reason]) return REASON_LABEL[reason];
+  if (reason.startsWith("place_post:")) return `喫煙所登録（+${POINTS.PLACE_POSTED}）`;
+  if (reason.startsWith("like_from:")) return `お気に入り獲得（+${POINTS.LIKE_RECEIVED}）`;
+  if (reason.startsWith("checkin_from:"))
+    return `チェックイン獲得（投稿者 +${POINTS.CHECKIN_RECEIVED}）`;
+  if (reason.startsWith("review_from:"))
+    return `レビュー獲得（+${POINTS.REVIEW_RECEIVED}）`;
+  if (reason.startsWith("scan_from:"))
+    return `スキャンヒット（投稿者 +${POINTS.SCAN_HIT_AUTHOR}）`;
+  return reason;
+}
 
 function BadgeCard({ badge }: { badge: BadgeStatus }) {
   const unlocked = badge.unlocked;
@@ -90,9 +101,13 @@ function BadgeCard({ badge }: { badge: BadgeStatus }) {
 }
 
 export default function MePage() {
-  const { status } = useSession();
+  const { status, update } = useSession();
   const router = useRouter();
   const [data, setData] = useState<MeResponse["user"] | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameSaving, setNameSaving] = useState(false);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -104,6 +119,35 @@ export default function MePage() {
       .then((r) => r.json())
       .then((d) => setData(d.user));
   }, [status, router]);
+
+  async function saveName() {
+    if (!data || nameSaving) return;
+    setNameSaving(true);
+    setNameError(null);
+    try {
+      const res = await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: nameDraft }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: { name: string };
+      };
+      if (!res.ok) {
+        setNameError(json.error ?? "変更に失敗しました");
+        return;
+      }
+      const next = json.user?.name ?? nameDraft.trim().toLowerCase();
+      setData({ ...data, name: next });
+      setEditingName(false);
+      await update();
+    } catch {
+      setNameError("通信エラーです。再試行してください");
+    } finally {
+      setNameSaving(false);
+    }
+  }
 
   if (!data) {
     return (
@@ -118,18 +162,86 @@ export default function MePage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg bg-[var(--bg)] px-4 pb-16 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link
-        href="/"
-        className="inline-flex min-h-10 items-center text-sm text-[var(--accent)]"
-      >
-        ← マップへ
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/"
+          className="btn-like inline-flex min-h-10 items-center rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 text-sm font-medium text-[var(--ink)] shadow-sm"
+        >
+          ← 戻る
+        </Link>
+        <Link
+          href="/"
+          className="btn-like inline-flex min-h-10 items-center rounded-md border border-transparent bg-[var(--accent)] px-3 text-sm font-semibold text-white shadow-sm"
+        >
+          マップを開く
+        </Link>
+      </div>
 
       <header className="mt-4 border-b border-[var(--line)] pb-4">
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-3xl">
-          {data.name}
-        </h1>
-        <p className="mt-1 text-xs text-[var(--muted)]">{data.email}</p>
+        {editingName ? (
+          <div>
+            <label className="block text-[11px] text-[var(--muted)]">
+              ユーザー名
+              <input
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                autoComplete="username"
+                autoFocus
+                maxLength={20}
+                className="mt-1 block w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-base text-[var(--ink)]"
+                placeholder="hal_tec"
+              />
+            </label>
+            <p className="mt-1.5 text-[11px] leading-snug text-[var(--muted)]">
+              半角小文字・先頭は英字・3〜20文字（a-z 0-9 _）
+            </p>
+            {nameError && (
+              <p className="mt-1.5 text-[13px] text-[#b91c1c]">{nameError}</p>
+            )}
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                disabled={nameSaving}
+                aria-busy={nameSaving}
+                onClick={() => void saveName()}
+                className="btn-like min-h-10 rounded-md border border-transparent bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm disabled:opacity-60"
+              >
+                {nameSaving ? "保存中…" : "保存"}
+              </button>
+              <button
+                type="button"
+                disabled={nameSaving}
+                onClick={() => {
+                  setEditingName(false);
+                  setNameError(null);
+                }}
+                className="btn-like min-h-10 rounded-md border border-[var(--line)] bg-[var(--panel)] px-4 text-sm text-[var(--ink)] shadow-sm"
+              >
+                キャンセル
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-3xl">
+                {data.name}
+              </h1>
+              <p className="mt-1 text-xs text-[var(--muted)]">{data.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setNameDraft(data.name);
+                setNameError(null);
+                setEditingName(true);
+              }}
+              className="btn-like shrink-0 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-xs font-medium text-[var(--ink)] shadow-sm"
+            >
+              名前を変更
+            </button>
+          </div>
+        )}
       </header>
 
       <section className="mt-5 border-b border-[var(--line)] pb-5">
@@ -140,7 +252,7 @@ export default function MePage() {
             / {data.pointsForFreeSub}
           </span>
         </p>
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
           <div className="rounded-md bg-[var(--panel)] px-2 py-2">
             <dt className="text-[10px] text-[var(--muted)]">登録済</dt>
             <dd className="text-base font-semibold text-[var(--ink)]">
@@ -148,7 +260,14 @@ export default function MePage() {
             </dd>
           </div>
           <div className="rounded-md bg-[var(--panel)] px-2 py-2">
-            <dt className="text-[10px] text-[var(--muted)]">いいね</dt>
+            <dt className="text-[10px] text-[var(--muted)]">今週の利用</dt>
+            <dd className="text-base font-semibold text-[var(--ink)]">
+              {data.weeklyPlaceUses ?? 0}
+              <span className="text-[10px] font-normal text-[var(--muted)]">回</span>
+            </dd>
+          </div>
+          <div className="rounded-md bg-[var(--panel)] px-2 py-2">
+            <dt className="text-[10px] text-[var(--muted)]">お気に入り</dt>
             <dd className="text-base font-semibold text-[var(--ink)]">
               {data.likesReceived ?? 0}
             </dd>
@@ -160,6 +279,9 @@ export default function MePage() {
             </dd>
           </div>
         </dl>
+        <p className="mt-2 text-[11px] leading-snug text-[var(--muted)]">
+          「今週の利用」は、あなたの登録スポットへの他人のチェックイン＋お気に入り（直近7日）です。登録した場所が使われるほどポイントが増えます。
+        </p>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-black/10">
           <div
             className="h-full rounded-full bg-[var(--accent)] transition-all"
@@ -169,7 +291,7 @@ export default function MePage() {
         <p className="mt-2 text-[11px] leading-relaxed text-[var(--muted)]">
           {data.isSubscribed
             ? `サブスク無料中${data.subExpiresAt ? ` · ${new Date(data.subExpiresAt).toLocaleDateString("ja-JP")} まで` : ""}`
-            : `${data.pointsForFreeSub}pt でサブスク無料`}
+            : `${data.pointsForFreeSub}pt でサブスク無料（デモ・特典は今後）`}
         </p>
       </section>
 
@@ -204,7 +326,7 @@ export default function MePage() {
               className="flex items-center justify-between gap-3 py-2.5 text-sm"
             >
               <span className="min-w-0 truncate text-[var(--ink)]">
-                {REASON_LABEL[e.reason] ?? e.reason}
+                {reasonLabel(e.reason)}
               </span>
               <span className="shrink-0 font-medium text-[var(--accent)]">+{e.amount}</span>
             </li>

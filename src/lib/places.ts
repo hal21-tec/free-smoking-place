@@ -1,4 +1,5 @@
 import type { SmokingPlace, Review, Like, CheckIn, User } from "@/generated/prisma/client";
+import { displayUserName } from "./guest";
 import {
   CHECKIN_COOLDOWN_MS,
   CLOSURE_CONFIRM_REPORTS,
@@ -7,12 +8,37 @@ import {
   type MarkerTone,
 } from "./points";
 
+export type PlaceReviewDto = {
+  userId: string;
+  userName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+};
+
+export type PlaceMemoryDto = {
+  id: string;
+  imageUrl: string;
+  userId: string;
+  userName: string;
+  createdAt: string;
+};
+
 export type PlaceWithStats = SmokingPlace & {
-  reviews: Pick<Review, "rating" | "userId" | "comment">[];
+  reviews: (Pick<Review, "rating" | "userId" | "comment" | "createdAt"> & {
+    user?: Pick<User, "name"> | null;
+  })[];
   likes: Pick<Like, "userId">[];
   checkIns?: Pick<CheckIn, "userId" | "createdAt">[];
   closureReports?: { userId: string }[];
   author: Pick<User, "id" | "name">;
+  memory?: {
+    id: string;
+    imageUrl: string;
+    createdAt: Date | string;
+    userId: string;
+    user?: Pick<User, "name"> | null;
+  } | null;
   _count?: {
     likes: number;
     reviews: number;
@@ -30,6 +56,7 @@ export type PlaceDto = {
   longitude: number;
   address: string | null;
   placeType: string;
+  ecigOnly: boolean;
   createdAt: string;
   author: { id: string; name: string };
   avgRating: number | null;
@@ -38,9 +65,7 @@ export type PlaceDto = {
   checkInCount: number;
   scanCount: number;
   color: MarkerTone;
-  /** any closure report */
   closedReported: boolean;
-  /** 2+ distinct reporters → confirmed closed */
   closedConfirmed: boolean;
   closureReportCount: number;
   lastCheckInAt: string | null;
@@ -49,7 +74,10 @@ export type PlaceDto = {
   checkInCooldownActive: boolean;
   checkInCooldownUntil: string | null;
   myReview: { rating: number; comment: string | null } | null;
+  reviews: PlaceReviewDto[];
   reportedClosedByMe: boolean;
+  canDeleteClosed: boolean;
+  memory: PlaceMemoryDto | null;
 };
 
 export function toPlaceDto(
@@ -97,6 +125,17 @@ export function toPlaceDto(
   const closedConfirmed = closureReportCount >= CLOSURE_CONFIRM_REPORTS;
   const closedReported = closureReportCount >= 1;
 
+  const reviews: PlaceReviewDto[] = place.reviews.map((r) => ({
+    userId: r.userId,
+    userName: displayUserName(r.user?.name ?? "ユーザー"),
+    rating: r.rating,
+    comment: r.comment,
+    createdAt:
+      r.createdAt instanceof Date
+        ? r.createdAt.toISOString()
+        : String(r.createdAt ?? ""),
+  }));
+
   return {
     id: place.id,
     title: place.title,
@@ -105,6 +144,7 @@ export function toPlaceDto(
     longitude: place.longitude,
     address: place.address,
     placeType: place.placeType,
+    ecigOnly: Boolean(place.ecigOnly),
     createdAt: place.createdAt.toISOString(),
     author: { id: place.author.id, name: place.author.name },
     avgRating,
@@ -131,8 +171,25 @@ export function toPlaceDto(
     myReview: myReview
       ? { rating: myReview.rating, comment: myReview.comment }
       : null,
+    reviews,
     reportedClosedByMe: currentUserId
       ? (place.closureReports ?? []).some((r) => r.userId === currentUserId)
       : false,
+    canDeleteClosed:
+      closedConfirmed &&
+      !!currentUserId &&
+      !(place.closureReports ?? []).some((r) => r.userId === currentUserId),
+    memory: place.memory
+      ? {
+          id: place.memory.id,
+          imageUrl: place.memory.imageUrl,
+          userId: place.memory.userId,
+          userName: displayUserName(place.memory.user?.name ?? "ユーザー"),
+          createdAt:
+            place.memory.createdAt instanceof Date
+              ? place.memory.createdAt.toISOString()
+              : String(place.memory.createdAt),
+        }
+      : null,
   };
 }

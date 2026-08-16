@@ -1,20 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { distanceMeters, POINTS, SCAN_RADIUS_M } from "@/lib/points";
+import { grantPointsOnce } from "@/lib/grant-points";
 import { placeDetailInclude } from "@/lib/place-query";
+import { requireActiveUser } from "@/lib/api-guard";
+import { clientIp, rateLimitAllow } from "@/lib/rate-limit";
 
 const schema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
 });
 
+/** Rough degree pad (~2km) so we don't load the entire world on each scan. */
+const SCAN_BBOX_DEG = 0.02;
+
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+  const gate = await requireActiveUser();
+  if (gate.error) return gate.error;
+
+  if (!rateLimitAllow(`scan:${gate.user.id}:${clientIp(req)}`, 15, 60_000)) {
+    return NextResponse.json({ error: "スキャンが多すぎます。少し待ってください" }, { status: 429 });
   }
 
   const body = await req.json().catch(() => null);
@@ -25,7 +32,18 @@ export async function POST(req: Request) {
 
   const { latitude, longitude } = parsed.data;
   const places = await prisma.smokingPlace.findMany({
+    where: {
+      latitude: {
+        gte: latitude - SCAN_BBOX_DEG,
+        lte: latitude + SCAN_BBOX_DEG,
+      },
+      longitude: {
+        gte: longitude - SCAN_BBOX_DEG,
+        lte: longitude + SCAN_BBOX_DEG,
+      },
+    },
     include: placeDetailInclude,
+    take: 200,
   });
 
   const hits: {
@@ -41,7 +59,7 @@ export async function POST(req: Request) {
     const existing = await prisma.scan.findUnique({
       where: {
         scannerId_placeId: {
-          scannerId: session.user.id,
+          scannerId: gate.user.id,
           placeId: place.id,
         },
       },
@@ -53,7 +71,7 @@ export async function POST(req: Request) {
       await prisma.$transaction(async (tx) => {
         await tx.scan.create({
           data: {
-            scannerId: session.user.id,
+            scannerId: gate.user.id,
             placeId: place.id,
             latitude,
             longitude,
@@ -61,42 +79,20 @@ export async function POST(req: Request) {
           },
         });
 
-        // Poster gets points when someone else scans their place
-        if (place.authorId !== session.user.id) {
-          pointsAwarded = POINTS.SCAN_HIT_AUTHOR;
-          await tx.user.update({
-            where: { id: place.authorId },
-            data: { points: { increment: pointsAwarded } },
-          });
-          await tx.pointEvent.create({
-            data: {
-              userId: place.authorId,
-              amount: pointsAwarded,
-              reason: "scan_hit",
-            },
-          });
-
-          const author = await tx.user.findUnique({
-            where: { id: place.authorId },
-          });
-          if (
-            author &&
-            author.points >= POINTS.FREE_SUB_THRESHOLD &&
-            !author.isSubscribed
-          ) {
-            const expires = new Date();
-            expires.setMonth(expires.getMonth() + 1);
-            await tx.user.update({
-              where: { id: place.authorId },
-              data: { isSubscribed: true, subExpiresAt: expires },
-            });
-          }
+        if (place.authorId !== gate.user.id) {
+          const granted = await grantPointsOnce(
+            tx,
+            place.authorId,
+            POINTS.SCAN_HIT_AUTHOR,
+            `scan_from:${gate.user.id}:${place.id}`,
+          );
+          if (granted) pointsAwarded = POINTS.SCAN_HIT_AUTHOR;
         }
       });
     }
 
     hits.push({
-      place: toPlaceDto(place, session.user.id),
+      place: toPlaceDto(place, gate.user.id),
       distanceM: Math.round(d),
       pointsAwarded,
     });

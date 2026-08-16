@@ -49,29 +49,6 @@ CREATE TABLE IF NOT EXISTS Like (
   UNIQUE(userId, placeId)
 );
 
-CREATE TABLE IF NOT EXISTS CheckIn (
-  id TEXT PRIMARY KEY NOT NULL,
-  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  latitude REAL NOT NULL,
-  longitude REAL NOT NULL,
-  distanceM REAL NOT NULL,
-  userId TEXT NOT NULL,
-  placeId TEXT NOT NULL,
-  FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE,
-  FOREIGN KEY (placeId) REFERENCES SmokingPlace(id) ON DELETE CASCADE,
-  UNIQUE(userId, placeId)
-);
-
-CREATE TABLE IF NOT EXISTS ClosureReport (
-  id TEXT PRIMARY KEY NOT NULL,
-  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  userId TEXT NOT NULL,
-  placeId TEXT NOT NULL,
-  FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE,
-  FOREIGN KEY (placeId) REFERENCES SmokingPlace(id) ON DELETE CASCADE,
-  UNIQUE(userId, placeId)
-);
-
 CREATE TABLE IF NOT EXISTS Scan (
   id TEXT PRIMARY KEY NOT NULL,
   createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -94,22 +71,7 @@ CREATE TABLE IF NOT EXISTS PointEvent (
   FOREIGN KEY (userId) REFERENCES User(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_name ON User(name);
-CREATE INDEX IF NOT EXISTS idx_user_points ON User(points);
 CREATE INDEX IF NOT EXISTS idx_place_author ON SmokingPlace(authorId);
-CREATE INDEX IF NOT EXISTS idx_place_created ON SmokingPlace(createdAt);
-CREATE INDEX IF NOT EXISTS idx_place_lat_lng ON SmokingPlace(latitude, longitude);
-CREATE INDEX IF NOT EXISTS idx_place_type ON SmokingPlace(placeType);
 CREATE INDEX IF NOT EXISTS idx_review_place ON Review(placeId);
-CREATE INDEX IF NOT EXISTS idx_review_user ON Review(userId);
 CREATE INDEX IF NOT EXISTS idx_like_place ON Like(placeId);
-CREATE INDEX IF NOT EXISTS idx_like_user ON Like(userId);
-CREATE INDEX IF NOT EXISTS idx_checkin_place ON CheckIn(placeId);
-CREATE INDEX IF NOT EXISTS idx_checkin_user ON CheckIn(userId);
-CREATE INDEX IF NOT EXISTS idx_checkin_created ON CheckIn(createdAt);
-CREATE INDEX IF NOT EXISTS idx_closure_place ON ClosureReport(placeId);
-CREATE INDEX IF NOT EXISTS idx_closure_user ON ClosureReport(userId);
 CREATE INDEX IF NOT EXISTS idx_scan_place ON Scan(placeId);
-CREATE INDEX IF NOT EXISTS idx_scan_scanner ON Scan(scannerId);
-CREATE INDEX IF NOT EXISTS idx_pointevent_user_created ON PointEvent(userId, createdAt);
-CREATE INDEX IF NOT EXISTS idx_pointevent_reason ON PointEvent(reason);

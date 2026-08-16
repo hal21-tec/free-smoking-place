@@ -33,3 +33,20 @@ export async function grantPoints(
     });
   }
 }
+
+/** Grant points once for a unique reason (idempotent). */
+export async function grantPointsOnce(
+  tx: Tx,
+  userId: string,
+  amount: number,
+  reason: string,
+): Promise<boolean> {
+  if (amount === 0) return false;
+  const existing = await tx.pointEvent.findFirst({
+    where: { userId, reason },
+    select: { id: true },
+  });
+  if (existing) return false;
+  await grantPoints(tx, userId, amount, reason);
+  return true;
+}

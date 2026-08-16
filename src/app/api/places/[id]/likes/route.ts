@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toPlaceDto } from "@/lib/places";
 import { POINTS } from "@/lib/points";
-import { grantPoints } from "@/lib/grant-points";
+import { grantPointsOnce } from "@/lib/grant-points";
 import { placeDetailInclude } from "@/lib/place-query";
+import { requireActiveUser } from "@/lib/api-guard";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(_req: Request, { params }: Params) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
-  }
+  const gate = await requireActiveUser();
+  if (gate.error) return gate.error;
 
   const { id: placeId } = await params;
   const place = await prisma.smokingPlace.findUnique({ where: { id: placeId } });
@@ -22,12 +20,12 @@ export async function POST(_req: Request, { params }: Params) {
 
   const existing = await prisma.like.findUnique({
     where: {
-      userId_placeId: { userId: session.user.id, placeId },
+      userId_placeId: { userId: gate.user.id, placeId },
     },
   });
 
-  if (!existing && place.authorId === session.user.id) {
-    return NextResponse.json({ error: "自分の投稿にはいいねできません" }, { status: 400 });
+  if (!existing && place.authorId === gate.user.id) {
+    return NextResponse.json({ error: "自分の投稿はお気に入り登録できません" }, { status: 400 });
   }
 
   await prisma.$transaction(async (tx) => {
@@ -37,15 +35,16 @@ export async function POST(_req: Request, { params }: Params) {
     }
 
     await tx.like.create({
-      data: { userId: session.user.id, placeId },
+      data: { userId: gate.user.id, placeId },
     });
 
-    if (place.authorId !== session.user.id) {
-      await grantPoints(
+    if (place.authorId !== gate.user.id) {
+      // One-time award per liker→place (re-like after unlike does not re-grant)
+      await grantPointsOnce(
         tx,
         place.authorId,
         POINTS.LIKE_RECEIVED,
-        "like_received",
+        `like_from:${gate.user.id}:${placeId}`,
       );
     }
   });
@@ -55,5 +54,5 @@ export async function POST(_req: Request, { params }: Params) {
     include: placeDetailInclude,
   });
 
-  return NextResponse.json({ place: toPlaceDto(updated, session.user.id) });
+  return NextResponse.json({ place: toPlaceDto(updated, gate.user.id) });
 }

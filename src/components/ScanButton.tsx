@@ -103,9 +103,9 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
       const hits = (data.hits as ScanHit[]) ?? [];
       onHits(hits, location);
       setResult(
-            hits.length === 0
-              ? "付近にヒットなし（スキャン半径150m）"
-              : `近い順 ${Math.min(3, hits.length)} 件を表示`,
+        hits.length === 0
+          ? "付近にヒットなし（半径150m）"
+          : `近い順 ${Math.min(3, hits.length)} 件を表示`,
       );
     } catch (err) {
       if (err && typeof err === "object" && "code" in err) {
@@ -125,7 +125,8 @@ export function ScanButton({ loggedIn, onHits, onError }: Props) {
         type="button"
         onClick={() => void scan()}
         disabled={scanning}
-        className="w-full rounded-md bg-[var(--ink)] px-4 py-3 text-sm font-semibold text-[var(--bg)] shadow-lg disabled:opacity-60"
+        aria-busy={scanning}
+        className="btn-like w-full rounded-md border border-transparent bg-[var(--ink)] px-4 py-3 text-sm font-semibold text-[var(--bg)] shadow-lg disabled:opacity-60"
       >
         {scanning ? "スキャン中…" : "付近をスキャン"}
       </button>

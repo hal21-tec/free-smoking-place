@@ -1,7 +1,24 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const publicPaths = ["/login"];
+/** Pages anyone can open without login (browse). */
+const publicPagePaths = ["/", "/login", "/places", "/ranking"];
+
+/** Pages that always require login. */
+const authRequiredPages = ["/me", "/onboarding"];
+
+function isPublicApi(pathname: string, method: string): boolean {
+  if (pathname === "/api/google-login" || pathname.startsWith("/api/google-login/"))
+    return true;
+  if (pathname.startsWith("/api/auth")) return true;
+  // Map browse: list places without login
+  if (pathname === "/api/places" && method === "GET") return true;
+  if (pathname === "/api/memories" && method === "GET") return true;
+  // Check-in / review allowed for guests (API resolves actor via X-Guest-Id)
+  if (method === "POST" && /^\/api\/places\/[^/]+\/checkins$/.test(pathname)) return true;
+  if (method === "POST" && /^\/api\/places\/[^/]+\/reviews$/.test(pathname)) return true;
+  return false;
+}
 
 function hasSession(req: NextRequest): boolean {
   return Boolean(
@@ -12,35 +29,69 @@ function hasSession(req: NextRequest): boolean {
   );
 }
 
+function pathMatches(pathname: string, base: string): boolean {
+  return pathname === base || pathname.startsWith(`${base}/`);
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (
-    pathname.startsWith("/api/auth") ||
-    pathname.startsWith("/api/") ||
     pathname.startsWith("/_next") ||
-    pathname.startsWith("/favicon")
+    pathname.startsWith("/favicon") ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/robots.txt"
   ) {
     return NextResponse.next();
   }
 
-  const isPublic = publicPaths.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
-  );
+  if (
+    pathname === "/register" ||
+    pathname.startsWith("/register/") ||
+    pathname === "/set-password" ||
+    pathname.startsWith("/set-password/")
+  ) {
+    return NextResponse.redirect(new URL("/login", req.nextUrl.origin));
+  }
+
+  if (pathname.startsWith("/api/")) {
+    if (
+      pathname === "/api/login" ||
+      pathname.startsWith("/api/login/") ||
+      pathname === "/api/register" ||
+      pathname.startsWith("/api/register/") ||
+      pathname === "/api/set-password" ||
+      pathname.startsWith("/api/set-password/")
+    ) {
+      return NextResponse.redirect(new URL("/login", req.nextUrl.origin));
+    }
+    if (isPublicApi(pathname, req.method)) {
+      return NextResponse.next();
+    }
+    if (!hasSession(req)) {
+      return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+    }
+    return NextResponse.next();
+  }
+
   const loggedIn = hasSession(req);
 
-  if (!loggedIn && !isPublic) {
+  if (loggedIn && pathname === "/login") {
+    const cb = req.nextUrl.searchParams.get("callbackUrl");
+    const dest =
+      cb && cb.startsWith("/") && !cb.startsWith("//") ? cb : "/";
+    return NextResponse.redirect(new URL(dest, req.nextUrl.origin));
+  }
+
+  const needsAuth = authRequiredPages.some((p) => pathMatches(pathname, p));
+  if (!loggedIn && needsAuth) {
     const login = new URL("/login", req.nextUrl.origin);
-    if (pathname !== "/") {
-      login.searchParams.set("callbackUrl", pathname);
-    }
+    login.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(login);
   }
 
-  if (loggedIn && pathname === "/login") {
-    return NextResponse.redirect(new URL("/", req.nextUrl.origin));
-  }
-
+  // Everything else is browsable (map home, ranking, public place pages)
+  void publicPagePaths;
   return NextResponse.next();
 }
 

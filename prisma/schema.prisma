@@ -8,25 +8,31 @@ datasource db {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  name           String
-  email          String   @unique
-  passwordHash   String
-  points         Int      @default(0)
-  isSubscribed   Boolean  @default(false)
-  subExpiresAt   DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String    @id @default(cuid())
+  /// Login username (romaji). Unique, changeable later — NOT the primary key.
+  name               String    @unique
+  email              String    @unique
+  passwordHash       String
+  mustChangePassword Boolean   @default(false)
+  /// Cigarette / heated-tobacco brand id (see cigarette-brands.ts)
+  brand              String?
+  /// False until username + brand set after Google signup
+  profileCompleted   Boolean   @default(true)
+  points             Int       @default(0)
+  isSubscribed       Boolean   @default(false)
+  subExpiresAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   places         SmokingPlace[]
   reviews        Review[]
   likes          Like[]
   checkIns       CheckIn[]
   closureReports ClosureReport[]
-  scansGiven     Scan[]   @relation("Scanner")
+  scansGiven     Scan[]          @relation("Scanner")
   pointEvents    PointEvent[]
+  memories       PlaceMemory[]
 
-  @@index([name])
   @@index([points])
 }
 
@@ -39,22 +45,42 @@ model SmokingPlace {
   address     String?
   // outdoor | indoor | roof | station | other
   placeType   String   @default("outdoor")
+  /// E-cigarette / heated tobacco only (no combustible cigarettes)
+  ecigOnly    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  authorId    String
-  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
-  reviews         Review[]
-  likes           Like[]
-  checkIns        CheckIn[]
-  scans           Scan[]
-  closureReports  ClosureReport[]
+  reviews        Review[]
+  likes          Like[]
+  checkIns       CheckIn[]
+  scans          Scan[]
+  closureReports ClosureReport[]
+  memory         PlaceMemory?
 
   @@index([authorId])
   @@index([createdAt])
   @@index([latitude, longitude])
   @@index([placeType])
+}
+
+/// Current check-in "memory" photo for a place (one at a time; replaced on next check-in).
+model PlaceMemory {
+  id        String   @id @default(cuid())
+  imageUrl  String
+  /// Blob pathname for deletion
+  pathname  String?
+  createdAt DateTime @default(now())
+
+  placeId String       @unique
+  place   SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
 }
 
 model Review {
@@ -64,10 +90,10 @@ model Review {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  placeId   String
-  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId String
+  place   SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, placeId])
   @@index([placeId])
@@ -78,10 +104,10 @@ model Like {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  placeId   String
-  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId String
+  place   SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, placeId])
   @@index([placeId])
@@ -95,10 +121,10 @@ model CheckIn {
   longitude Float
   distanceM Float
 
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  placeId   String
-  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId String
+  place   SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, placeId])
   @@index([placeId])
@@ -110,10 +136,10 @@ model ClosureReport {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  placeId   String
-  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId String
+  place   SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, placeId])
   @@index([placeId])
@@ -121,16 +147,16 @@ model ClosureReport {
 }
 
 model Scan {
-  id         String   @id @default(cuid())
-  createdAt  DateTime @default(now())
-  latitude   Float
-  longitude  Float
-  distanceM  Float
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  latitude  Float
+  longitude Float
+  distanceM Float
 
-  scannerId  String
-  scanner    User         @relation("Scanner", fields: [scannerId], references: [id], onDelete: Cascade)
-  placeId    String
-  place      SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  scannerId String
+  scanner   User         @relation("Scanner", fields: [scannerId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     SmokingPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@unique([scannerId, placeId])
   @@index([placeId])
@@ -143,9 +169,9 @@ model PointEvent {
   reason    String
   createdAt DateTime @default(now())
 
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, createdAt])
+  @@index([userId])
   @@index([reason])
 }

@@ -1,7 +1,7 @@
 {
   "name": "free-smoking-place",
-  "displayName": "Free smoking place",
-  "version": "0.1.0",
+  "displayName": "完全無料の喫煙所を開拓しよう",
+  "version": "0.1.30",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -26,6 +26,7 @@
     "@libsql/client": "^0.17.4",
     "@prisma/adapter-libsql": "^7.9.0",
     "@prisma/client": "^7.9.0",
+    "@vercel/blob": "^2.8.0",
     "@vis.gl/react-google-maps": "^1.9.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
