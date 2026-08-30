@@ -5,7 +5,7 @@ import { SITE_NAME } from "@/lib/brand";
 import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
 import { formatTimeAgo } from "@/lib/points";
-import { extractPrefAndLocality } from "@/lib/seo";
+import { memoryPlaceLocationLines } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: `みんなのメモリー｜${SITE_NAME}`,
@@ -74,7 +74,7 @@ export default async function MemoriesPage() {
       ) : (
         <ul className="mt-6 space-y-4">
           {rows.map((m) => {
-            const loc = extractPrefAndLocality(m.place.address);
+            const loc = memoryPlaceLocationLines(m.place.address);
             return (
               <li key={m.id}>
                 <MemoryCardLink href={`/?place=${encodeURIComponent(m.place.id)}`}>
@@ -95,7 +95,7 @@ export default async function MemoriesPage() {
                         ) : null}
                       </p>
                       {loc ? (
-                        <p className="shrink-0 pt-0.5 text-right text-[11px] leading-snug text-[var(--muted)]">
+                        <p className="max-w-[45%] shrink-0 pt-0.5 text-right text-[11px] leading-snug text-[var(--muted)]">
                           <span className="block">{loc.prefecture}</span>
                           {loc.locality ? (
                             <span className="block">{loc.locality}</span>

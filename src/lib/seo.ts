@@ -24,6 +24,15 @@ export function extractAreaHint(address: string | null | undefined): string | nu
 
 const PREF_RE = /^(北海道|東京都|京都府|大阪府|.+?県)/;
 
+/** Strip country / postal noise so pref parsing can run. */
+function normalizeJaAddress(address: string): string {
+  return address
+    .replace(/^日本[、,\s]+/, "")
+    .replace(/^Japan[、,\s]+/i, "")
+    .replace(/^〒\d{3}-?\d{4}\s*/, "")
+    .trim();
+}
+
 /**
  * Prefecture + short place name for UI (e.g. 東京都 / 池袋).
  * Neighborhood is preferred over city; 西池袋 → 池袋.
@@ -32,11 +41,11 @@ export function extractPrefAndLocality(
   address: string | null | undefined,
 ): { prefecture: string; locality: string } | null {
   if (!address) return null;
-  const s = address.replace(/^日本[、,]\s*/, "").replace(/^〒\d{3}-?\d{4}\s*/, "").trim();
+  const s = normalizeJaAddress(address);
   const prefM = s.match(PREF_RE);
   if (!prefM?.[1]) return null;
   const prefecture = prefM[1];
-  const rest = s.slice(prefecture.length);
+  const rest = s.slice(prefecture.length).replace(/^[\s　]+/, "");
 
   const designated = rest.match(/^(.+?市)(.+?区)/);
   let afterAdmin = rest;
@@ -63,6 +72,26 @@ export function extractPrefAndLocality(
   }
 
   return { prefecture, locality };
+}
+
+/**
+ * Label for memory cards: pref + locality when parseable,
+ * otherwise a short leftover address (never hide a stored address).
+ */
+export function memoryPlaceLocationLines(
+  address: string | null | undefined,
+): { prefecture: string; locality?: string } | null {
+  const parsed = extractPrefAndLocality(address);
+  if (parsed) {
+    return {
+      prefecture: parsed.prefecture,
+      locality: parsed.locality || undefined,
+    };
+  }
+  if (!address?.trim()) return null;
+  const s = normalizeJaAddress(address);
+  if (!s) return null;
+  return { prefecture: s.length > 28 ? `${s.slice(0, 28)}…` : s };
 }
 
 export function placeSeoTitle(opts: {
