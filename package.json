@@ -1,7 +1,7 @@
 {
   "name": "free-smoking-place",
   "displayName": "完全無料の喫煙所を開拓しよう",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "private": true,
   "scripts": {
     "dev": "next dev",

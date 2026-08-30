@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_NAME } from "@/lib/brand";
-import { loadPlaceRanking, loadUserRanking } from "@/lib/ranking";
-import { extractStationHint } from "@/lib/seo";
+import { loadUserRanking } from "@/lib/ranking";
 
 export const metadata: Metadata = {
-  title: `喫煙所ランキング｜${SITE_NAME}`,
-  description:
-    "今週よく使われた喫煙所と、登録・ポイント上位のユーザーランキング。駅周辺の喫煙所探しにも。",
+  title: `貢献ランキング｜${SITE_NAME}`,
+  description: "喫煙所の登録数による貢献ユーザーランキング。",
   openGraph: {
-    title: `喫煙所ランキング｜${SITE_NAME}`,
-    description: "今週の人気喫煙所・貢献ユーザーランキング",
+    title: `貢献ランキング｜${SITE_NAME}`,
+    description: "登録数による貢献ユーザーランキング",
     locale: "ja_JP",
     type: "website",
   },
@@ -19,10 +17,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function RankingPage() {
-  const [places, users] = await Promise.all([
-    loadPlaceRanking(20),
-    loadUserRanking(20),
-  ]);
+  const users = await loadUserRanking(20);
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg bg-[var(--bg)] px-4 pb-16 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -46,64 +41,18 @@ export default async function RankingPage() {
           ランキング
         </h1>
         <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-          直近7日のチェックイン・お気に入りで人気喫煙所を集計。スポットをタップするとこのサイトの地図で位置を開けます。
+          喫煙所の登録数が多いユーザー順です。
         </p>
       </header>
 
       <section className="mt-6">
         <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)]">
-          今週の人気喫煙所
-        </h2>
-        {places.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--muted)]">
-            まだデータがありません。チェックインやお気に入りでランキングが動き出します。
-          </p>
-        ) : (
-          <ol className="mt-3 space-y-2">
-            {places.map((p, i) => {
-              const station = extractStationHint(p.title, p.address);
-              return (
-                <li key={p.id}>
-                  <Link
-                    href={`/?place=${encodeURIComponent(p.id)}`}
-                    className="btn-like flex items-start gap-3 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-3 shadow-sm"
-                  >
-                    <span className="w-6 shrink-0 text-sm font-semibold text-[var(--muted)]">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-[var(--ink)]">{p.title}</p>
-                      {station && (
-                        <p className="mt-0.5 text-[11px] text-[var(--accent)]">
-                          {station}の喫煙所
-                        </p>
-                      )}
-                      {p.address && (
-                        <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
-                          {p.address}
-                        </p>
-                      )}
-                      <p className="mt-1 text-[11px] text-[var(--muted)]">
-                        CI {p.checkIns} · お気に入り {p.likes} · {p.authorName}
-                      </p>
-                      <p className="mt-1.5 text-[11px] font-medium text-[var(--accent)]">
-                        マップで位置を見る →
-                      </p>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
-
-      <section className="mt-8">
-        <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)]">
           貢献ユーザー
         </h2>
         {users.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--muted)]">まだユーザーがいません。</p>
+          <p className="mt-3 text-sm text-[var(--muted)]">
+            まだ登録がありません。マップから喫煙所を投稿するとここに載ります。
+          </p>
         ) : (
           <ol className="mt-3 space-y-2">
             {users.map((u, i) => (
@@ -115,15 +64,10 @@ export default async function RankingPage() {
                   <span className="w-6 shrink-0 font-semibold text-[var(--muted)]">
                     {i + 1}
                   </span>
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--ink)]">{u.name}</p>
-                    <p className="text-[11px] text-[var(--muted)]">
-                      登録 {u.placesPosted} · 今週の利用 {u.weeklyUses}
-                    </p>
-                  </div>
+                  <p className="truncate font-medium text-[var(--ink)]">{u.name}</p>
                 </div>
-                <span className="shrink-0 font-medium text-[var(--accent)]">
-                  {u.points.toLocaleString("ja-JP")}pt
+                <span className="shrink-0 text-[13px] font-medium text-[var(--accent)]">
+                  登録 {u.placesPosted}
                 </span>
               </li>
             ))}
