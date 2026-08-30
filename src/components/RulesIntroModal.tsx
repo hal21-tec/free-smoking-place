@@ -10,11 +10,13 @@ type Step = "external" | "rules" | "home" | null;
 
 const RULES = [
   "飲食店の店内などはNG。公共の喫煙所・コンビニ前など、無料で使える場所のみ。",
-  "灰色＝開拓済み。赤＝自分が登録した圏。色なし＝まだ未開拓。",
   "登録した人がオーナー。使われるほどポイントが入る。",
   "チェックイン・登録・メモリー閲覧は Google ログインが必要。",
   "地図を長押し、または「現在地を登録」で追加（ログイン後）。",
 ] as const;
+
+const dismissBtnClass =
+  "btn-like mt-4 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] py-3 text-sm font-semibold text-[var(--ink)] shadow-none";
 
 function readFlag(key: string): boolean {
   try {
@@ -85,7 +87,7 @@ export function RulesIntroModal() {
             <button
               type="button"
               onClick={() => advance(KEY_EXTERNAL)}
-              className="btn-like mt-4 w-full rounded-md border border-transparent bg-[var(--accent)] py-3 text-sm font-semibold text-white shadow-sm"
+              className={dismissBtnClass}
             >
               次へ
             </button>
@@ -108,7 +110,7 @@ export function RulesIntroModal() {
             <button
               type="button"
               onClick={() => advance(KEY_RULES)}
-              className="btn-like mt-4 w-full rounded-md border border-transparent bg-[var(--accent)] py-3 text-sm font-semibold text-white shadow-sm"
+              className={dismissBtnClass}
             >
               次へ
             </button>
@@ -147,7 +149,7 @@ export function RulesIntroModal() {
             <button
               type="button"
               onClick={() => advance(KEY_HOME)}
-              className="btn-like mt-4 w-full rounded-md border border-transparent bg-[var(--accent)] py-3 text-sm font-semibold text-white shadow-sm"
+              className={dismissBtnClass}
             >
               わかった
             </button>
