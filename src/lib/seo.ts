@@ -15,7 +15,7 @@ export function extractStationHint(
   return null;
 }
 
-/** Area hint from Japanese address (pref + city-ish). */
+/** Area hint from Japanese address (pref + city/ward/gun). */
 export function extractAreaHint(address: string | null | undefined): string | null {
   const parsed = extractPrefAndLocality(address);
   if (!parsed) return null;
@@ -34,8 +34,40 @@ function normalizeJaAddress(address: string): string {
 }
 
 /**
- * Prefecture + short place name for UI (e.g. 東京都 / 池袋).
- * Neighborhood is preferred over city; 西池袋 → 池袋.
+ * City / ward / gun only — never 町・村・丁目 (privacy).
+ * Examples:
+ *   中央区銀座 → 中央区
+ *   横浜市西区高島 → 横浜市西区
+ *   横浜市高島 → 横浜市
+ *   菊池郡大津町… → 菊池郡
+ *   長瀞町… → null
+ */
+export function extractCityWardGun(rest: string): string | null {
+  const s = rest.replace(/^[\s　]+/, "");
+  if (!s) return null;
+
+  // 政令市など: ○○市○○区
+  const designated = s.match(/^((?:.+?)市)((?:.+?)区)/);
+  if (designated) return `${designated[1]}${designated[2]}`;
+
+  // 東京23区など: ○○区
+  const ward = s.match(/^((?:.+?)区)/);
+  if (ward) return ward[1];
+
+  // ○○市（区なし）
+  const city = s.match(/^((?:.+?)市)/);
+  if (city) return city[1];
+
+  // ○○郡（町・村は付けない）
+  const gun = s.match(/^((?:.+?)郡)/);
+  if (gun) return gun[1];
+
+  return null;
+}
+
+/**
+ * Prefecture + city/ward/gun for UI (e.g. 東京都 / 豊島区).
+ * Does not include 町・村 or neighborhood fragments.
  */
 export function extractPrefAndLocality(
   address: string | null | undefined,
@@ -45,53 +77,25 @@ export function extractPrefAndLocality(
   const prefM = s.match(PREF_RE);
   if (!prefM?.[1]) return null;
   const prefecture = prefM[1];
-  const rest = s.slice(prefecture.length).replace(/^[\s　]+/, "");
-
-  const designated = rest.match(/^(.+?市)(.+?区)/);
-  let afterAdmin = rest;
-  if (designated) {
-    afterAdmin = rest.slice(designated[1].length + designated[2].length);
-  } else {
-    const admin = rest.match(/^(.+?[市区町村])/);
-    if (admin) afterAdmin = rest.slice(admin[1].length);
-  }
-
-  const townM = afterAdmin.match(/^([^\d０-９0-9\-−‐\s　、,丁目番地号]+)/);
-  let locality = (townM?.[1] ?? "").replace(/[市区町村郡]$/, "");
-  if (/^[東西南北]/.test(locality) && locality.length >= 3) {
-    locality = locality.slice(1);
-  }
-
-  if (!locality) {
-    if (designated) {
-      locality = designated[2].replace(/区$/, "");
-    } else {
-      const admin = rest.match(/^(.+?[市区町村])/);
-      locality = (admin?.[1] ?? "").replace(/[市区町村]$/, "");
-    }
-  }
-
+  const rest = s.slice(prefecture.length);
+  const locality = extractCityWardGun(rest) ?? "";
   return { prefecture, locality };
 }
 
 /**
- * Label for memory cards: pref + locality when parseable,
- * otherwise a short leftover address (never hide a stored address).
+ * Memory card lines:
+ * 1) 都道府県
+ * 2) 市・区・郡まで（町・村は出さない）
  */
 export function memoryPlaceLocationLines(
   address: string | null | undefined,
 ): { prefecture: string; locality?: string } | null {
   const parsed = extractPrefAndLocality(address);
-  if (parsed) {
-    return {
-      prefecture: parsed.prefecture,
-      locality: parsed.locality || undefined,
-    };
-  }
-  if (!address?.trim()) return null;
-  const s = normalizeJaAddress(address);
-  if (!s) return null;
-  return { prefecture: s.length > 28 ? `${s.slice(0, 28)}…` : s };
+  if (!parsed) return null;
+  return {
+    prefecture: parsed.prefecture,
+    locality: parsed.locality || undefined,
+  };
 }
 
 export function placeSeoTitle(opts: {
