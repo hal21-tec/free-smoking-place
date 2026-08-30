@@ -7,6 +7,7 @@ import {
   CIGARETTE_BRAND_GROUPS,
   brandLabel,
 } from "@/lib/cigarette-brands";
+import { isPendingUsername } from "@/lib/auth-users";
 
 export default function OnboardingPage() {
   const { data: session, status, update } = useSession();
@@ -30,7 +31,8 @@ export default function OnboardingPage() {
     void fetch("/api/me")
       .then((r) => r.json())
       .then((d) => {
-        if (d.user?.name) setName(d.user.name);
+        const n = String(d.user?.name ?? "");
+        if (n && !isPendingUsername(n)) setName(n);
         if (d.user?.brand) setBrand(d.user.brand);
         setReady(true);
       })
@@ -80,7 +82,7 @@ export default function OnboardingPage() {
         プロフィール設定
       </p>
       <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-        Googleログインありがとうございます。表示名と、普段吸っている銘柄を教えてください（あとからマイページで変更できます）。
+        Googleログインありがとうございます。ほかの人と被らないユーザー名を決めてください（あとからマイページで変更できます）。
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-4">
@@ -96,7 +98,7 @@ export default function OnboardingPage() {
             placeholder="hal_tec"
           />
           <span className="mt-1 block text-[11px] leading-snug">
-            半角小文字・先頭は英字・3〜20文字（a-z 0-9 _）
+            半角小文字・先頭は英字・3〜20文字（a-z 0-9 _）。すでに使われている名前は登録できません。
           </span>
         </label>
 

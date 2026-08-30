@@ -37,10 +37,9 @@ async function allocateUsername(preferred: string): Promise<string> {
 }
 
 /** Create DB user for a new Google account (invite already verified). */
-export async function createGoogleUser(email: string, nameHint?: string | null) {
+export async function createGoogleUser(email: string, _nameHint?: string | null) {
   const emailLower = email.toLowerCase();
-  const local = emailLower.split("@")[0] ?? "user";
-  const name = await allocateUsername(nameHint?.replace(/\s+/g, "_") || local);
+  const name = await allocateUsername(`g_${randomBytes(5).toString("hex")}`);
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   return prisma.user.create({
     data: {
@@ -48,6 +47,7 @@ export async function createGoogleUser(email: string, nameHint?: string | null) 
       email: emailLower,
       passwordHash,
       mustChangePassword: false,
+      profileCompleted: false,
       points: 0,
     },
   });

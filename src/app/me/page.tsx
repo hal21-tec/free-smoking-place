@@ -11,6 +11,7 @@ type MeResponse = {
   user: {
     name: string;
     email: string;
+    profileCompleted?: boolean;
     points: number;
     likesReceived: number;
     checkInsReceived: number;
@@ -117,7 +118,13 @@ export default function MePage() {
     if (status !== "authenticated") return;
     void fetch("/api/me")
       .then((r) => r.json())
-      .then((d) => setData(d.user));
+      .then((d) => {
+        if (d.user?.profileCompleted === false) {
+          router.replace("/onboarding");
+          return;
+        }
+        setData(d.user);
+      });
   }, [status, router]);
 
   async function saveName() {
@@ -193,7 +200,7 @@ export default function MePage() {
               />
             </label>
             <p className="mt-1.5 text-[11px] leading-snug text-[var(--muted)]">
-              半角小文字・先頭は英字・3〜20文字（a-z 0-9 _）
+              半角小文字・先頭は英字・3〜20文字（a-z 0-9 _）。ほかの人と被らない名前にしてください。
             </p>
             {nameError && (
               <p className="mt-1.5 text-[13px] text-[#b91c1c]">{nameError}</p>

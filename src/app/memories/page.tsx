@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SITE_NAME } from "@/lib/brand";
 import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
-import { formatTimeAgo } from "@/lib/points";
+import { extractPrefAndLocality } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: `みんなのメモリー｜${SITE_NAME}`,
@@ -83,20 +83,29 @@ export default async function MemoriesPage() {
                 className="aspect-square w-full object-cover"
               />
               <div className="px-3 py-2.5">
-                <Link
-                  href={`/?place=${m.place.id}`}
-                  className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] underline-offset-2 hover:underline"
-                >
-                  {m.place.title}
-                  {m.place.ecigOnly ? (
-                    <span className="ml-1.5 text-[10px] font-medium text-[var(--muted)]">
-                      △電子タバコのみ
-                    </span>
-                  ) : null}
-                </Link>
-                {m.place.address ? (
-                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">{m.place.address}</p>
-                ) : null}
+                <div className="flex items-start justify-between gap-2">
+                  <Link
+                    href={`/?place=${m.place.id}`}
+                    className="min-w-0 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] underline-offset-2 hover:underline"
+                  >
+                    {m.place.title}
+                    {m.place.ecigOnly ? (
+                      <span className="ml-1.5 text-[10px] font-medium text-[var(--muted)]">
+                        △電子タバコのみ
+                      </span>
+                    ) : null}
+                  </Link>
+                  {(() => {
+                    const loc = extractPrefAndLocality(m.place.address);
+                    if (!loc) return null;
+                    return (
+                      <p className="shrink-0 pt-0.5 text-right text-[11px] leading-snug text-[var(--muted)]">
+                        <span className="block">{loc.prefecture}</span>
+                        {loc.locality ? <span className="block">{loc.locality}</span> : null}
+                      </p>
+                    );
+                  })()}
+                </div>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">
                   {displayUserName(m.user.name)} · {formatTimeAgo(m.createdAt, now)}
                 </p>

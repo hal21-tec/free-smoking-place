@@ -35,3 +35,8 @@ export function inviteCodeOk(input: string): boolean {
 export function demoEmailForUsername(username: string): string {
   return `${username}@demo.local`;
 }
+
+/** Temporary name assigned at Google signup until the user chooses one. */
+export function isPendingUsername(name: string | null | undefined): boolean {
+  return Boolean(name && /^g_[0-9a-f]{8,16}$/i.test(name));
+}

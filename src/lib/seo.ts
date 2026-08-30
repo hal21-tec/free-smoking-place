@@ -17,12 +17,52 @@ export function extractStationHint(
 
 /** Area hint from Japanese address (pref + city-ish). */
 export function extractAreaHint(address: string | null | undefined): string | null {
+  const parsed = extractPrefAndLocality(address);
+  if (!parsed) return null;
+  return parsed.locality ? `${parsed.prefecture}${parsed.locality}` : parsed.prefecture;
+}
+
+const PREF_RE = /^(北海道|東京都|京都府|大阪府|.+?県)/;
+
+/**
+ * Prefecture + short place name for UI (e.g. 東京都 / 池袋).
+ * Neighborhood is preferred over city; 西池袋 → 池袋.
+ */
+export function extractPrefAndLocality(
+  address: string | null | undefined,
+): { prefecture: string; locality: string } | null {
   if (!address) return null;
-  const m = address.match(
-    /((?:北海道|(?:東京|大阪|京都)府|(?:..?)[都道府県]))\s*([^\s　0-9\-−]{1,12})/,
-  );
-  if (m) return `${m[1]}${m[2]}`.replace(/[市区町村]$/, (x) => x);
-  return null;
+  const s = address.replace(/^日本[、,]\s*/, "").replace(/^〒\d{3}-?\d{4}\s*/, "").trim();
+  const prefM = s.match(PREF_RE);
+  if (!prefM?.[1]) return null;
+  const prefecture = prefM[1];
+  const rest = s.slice(prefecture.length);
+
+  const designated = rest.match(/^(.+?市)(.+?区)/);
+  let afterAdmin = rest;
+  if (designated) {
+    afterAdmin = rest.slice(designated[1].length + designated[2].length);
+  } else {
+    const admin = rest.match(/^(.+?[市区町村])/);
+    if (admin) afterAdmin = rest.slice(admin[1].length);
+  }
+
+  const townM = afterAdmin.match(/^([^\d０-９0-9\-−‐\s　、,丁目番地号]+)/);
+  let locality = (townM?.[1] ?? "").replace(/[市区町村郡]$/, "");
+  if (/^[東西南北]/.test(locality) && locality.length >= 3) {
+    locality = locality.slice(1);
+  }
+
+  if (!locality) {
+    if (designated) {
+      locality = designated[2].replace(/区$/, "");
+    } else {
+      const admin = rest.match(/^(.+?[市区町村])/);
+      locality = (admin?.[1] ?? "").replace(/[市区町村]$/, "");
+    }
+  }
+
+  return { prefecture, locality };
 }
 
 export function placeSeoTitle(opts: {

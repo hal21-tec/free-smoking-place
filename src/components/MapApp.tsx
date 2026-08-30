@@ -11,6 +11,20 @@ import { PostPlaceModal } from "./PostPlaceModal";
 import { RulesIntroModal } from "./RulesIntroModal";
 import { TopBar } from "./TopBar";
 
+function LocationArrowIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className={className}
+      fill="currentColor"
+    >
+      {/* Google Maps-style “near me” / my-location arrow */}
+      <path d="M21 3 3 11.53v.98l6.84 2.65L12.49 22h.98L21 3z" />
+    </svg>
+  );
+}
+
 const DEFAULT_CENTER = { lat: 32.88888, lng: 130.8539 };
 
 /** 100 soft stops for canvas radial smoke (smooth fade, no ring edges). */
@@ -434,15 +448,19 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
               type="button"
               onClick={goToCurrentLocation}
               disabled={locating}
-              className={`btn-like absolute right-2 top-2 z-20 flex h-10 w-10 items-center justify-center rounded-md border text-base shadow-md ${
+              className={`btn-like absolute right-2 top-2 z-20 flex h-10 w-10 items-center justify-center rounded-full border shadow-md ${
                 followUser
-                  ? "border-transparent bg-[var(--accent)] text-white"
-                  : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]"
+                  ? "border-transparent bg-white text-[#1a73e8]"
+                  : "border-[var(--line)] bg-white text-[#5f6368]"
               }`}
               aria-label="現在地を追従"
               title={followUser ? "現在地を追従中" : "現在地へ移動・追従再開"}
             >
-              {locating ? "…" : "◎"}
+              {locating ? (
+                <span className="text-sm">…</span>
+              ) : (
+                <LocationArrowIcon className="h-5 w-5" />
+              )}
             </button>
 
             {pendingAdd && (
