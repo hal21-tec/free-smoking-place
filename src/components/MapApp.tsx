@@ -394,6 +394,10 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-md">
           <TopBar
             onPost={() => {
+              if (!session?.user) {
+                router.push(`/login?callbackUrl=${encodeURIComponent("/")}`);
+                return;
+              }
               setPostLatLng(userPos);
               setPostOpen(true);
             }}
@@ -424,7 +428,13 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
                 onUserGesture={() => setFollowUser(false)}
               />
               <LongPressCatcher
-                onLongPress={(lat, lng) => setPendingAdd({ lat, lng })}
+                onLongPress={(lat, lng) => {
+                  if (!session?.user) {
+                    router.push(`/login?callbackUrl=${encodeURIComponent("/")}`);
+                    return;
+                  }
+                  setPendingAdd({ lat, lng });
+                }}
               />
               <SmokeOverlay places={places} myId={myId} />
 

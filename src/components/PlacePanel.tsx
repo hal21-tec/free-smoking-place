@@ -103,6 +103,10 @@ export function PlacePanel({
   };
 
   const checkIn = async () => {
+    if (!session?.user) {
+      goLogin(router, "/");
+      return;
+    }
     if (place.checkInCooldownActive) {
       const until = place.checkInCooldownUntil
         ? formatCooldownLeft(new Date(place.checkInCooldownUntil).getTime())
@@ -129,7 +133,7 @@ export function PlacePanel({
 
       const res = await fetch(`/api/places/${place.id}/checkins`, {
         method: "POST",
-        headers: guestHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
@@ -137,6 +141,10 @@ export function PlacePanel({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          goLogin(router, "/");
+          return;
+        }
         setMsg(data.error ?? "失敗しました");
         return;
       }

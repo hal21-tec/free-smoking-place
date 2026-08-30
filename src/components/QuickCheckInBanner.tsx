@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import type { PlaceDto } from "@/lib/places";
 import { CHECKIN_RADIUS_M } from "@/lib/points";
-import { guestHeaders } from "@/lib/guest-client";
 import { LoadingDots } from "./LoadingDots";
 
 type Props = {
@@ -21,6 +22,8 @@ export function QuickCheckInBanner({
   onOpenDetail,
   onStatsChanged,
 }: Props) {
+  const { data: session } = useSession();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -43,6 +46,10 @@ export function QuickCheckInBanner({
   }
 
   const checkIn = async () => {
+    if (!session?.user) {
+      router.push(`/login?callbackUrl=${encodeURIComponent("/")}`);
+      return;
+    }
     if (!navigator.geolocation) {
       setMsg("位置情報が使えません");
       return;
@@ -59,7 +66,7 @@ export function QuickCheckInBanner({
       });
       const res = await fetch(`/api/places/${place.id}/checkins`, {
         method: "POST",
-        headers: guestHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
@@ -67,6 +74,10 @@ export function QuickCheckInBanner({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          router.push(`/login?callbackUrl=${encodeURIComponent("/")}`);
+          return;
+        }
         setMsg(data.error ?? "失敗しました");
         return;
       }

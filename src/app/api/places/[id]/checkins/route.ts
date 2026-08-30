@@ -10,7 +10,7 @@ import {
 } from "@/lib/points";
 import { grantPoints, grantPointsOnce } from "@/lib/grant-points";
 import { placeDetailInclude } from "@/lib/place-query";
-import { requireActor } from "@/lib/api-guard";
+import { requireActiveUser } from "@/lib/api-guard";
 import { clientIp, rateLimitAllow } from "@/lib/rate-limit";
 import { clearPlaceMemory } from "@/lib/place-memory";
 
@@ -18,13 +18,10 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, { params }: Params) {
   await ensureSchema();
-  const gate = await requireActor(req);
+  const gate = await requireActiveUser();
   if (gate.error) return gate.error;
 
-  const rateKey = gate.user.isGuest
-    ? `checkin:guest:${gate.user.id}:${clientIp(req)}`
-    : `checkin:${gate.user.id}:${clientIp(req)}`;
-  if (!rateLimitAllow(rateKey, 20, 60_000)) {
+  if (!rateLimitAllow(`checkin:${gate.user.id}:${clientIp(req)}`, 20, 60_000)) {
     return NextResponse.json({ error: "リクエストが多すぎます。少し待ってください" }, { status: 429 });
   }
 
@@ -84,7 +81,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const isOwnPlace = place.authorId === gate.user.id;
   const dayKey = new Date().toISOString().slice(0, 10);
-  const pointsGained = gate.user.isGuest ? 0 : POINTS.CHECKIN_SELF;
+  const pointsGained = POINTS.CHECKIN_SELF;
 
   await prisma.$transaction(async (tx) => {
     if (existing) {
@@ -109,9 +106,7 @@ export async function POST(req: Request, { params }: Params) {
       });
     }
 
-    if (!gate.user.isGuest) {
-      await grantPoints(tx, gate.user.id, POINTS.CHECKIN_SELF, "checkin_self");
-    }
+    await grantPoints(tx, gate.user.id, POINTS.CHECKIN_SELF, "checkin_self");
     if (!isOwnPlace) {
       await grantPointsOnce(
         tx,
@@ -134,6 +129,6 @@ export async function POST(req: Request, { params }: Params) {
     place: toPlaceDto(updated, gate.user.id),
     pointsGained,
     authorPointsGained: isOwnPlace ? 0 : POINTS.CHECKIN_RECEIVED,
-    canAddMemory: !gate.user.isGuest,
+    canAddMemory: true,
   });
 }

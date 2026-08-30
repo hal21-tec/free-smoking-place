@@ -91,7 +91,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
             ) : (
               <>
                 <span className="mx-1.5 opacity-40">·</span>
-                <span className="inline-block">閲覧のみ（登録・投稿はログイン）</span>
+                <span className="inline-block">地図の閲覧のみ（操作はログイン）</span>
               </>
             )}
           </p>
@@ -118,7 +118,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
               ランキング
             </Link>
             <Link
-              href="/memories"
+              href={loggedIn ? "/memories" : "/login?callbackUrl=%2Fmemories"}
               className="btn-like shrink-0 whitespace-nowrap rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-center text-[11px] leading-none text-[var(--ink)] shadow-sm"
             >
               みんなのメモリー
@@ -159,7 +159,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
             <div className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--ink)]">
               <p className="font-semibold">基本ルール</p>
               <p className="mt-1 text-[var(--muted)]">
-                地図の閲覧・チェックイン・レビューはログイン不要です。喫煙所の登録・お気に入り・マイページには
+                地図の閲覧はログイン不要です。マイページ・みんなのメモリー・チェックイン・喫煙所の登録には
                 Google ログインが必要です。
               </p>
               <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[var(--muted)]">
@@ -169,7 +169,7 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
                 </li>
                 <li>
                   <span className="font-medium text-[var(--ink)]">現在地を登録</span>
-                  …今いる場所に喫煙所を投稿（+{POINTS.PLACE_POSTED}pt）。投稿した人がオーナーです。未開拓を塗りつぶすほど得をします。
+                  …ログイン後、今いる場所に喫煙所を投稿（+{POINTS.PLACE_POSTED}pt）。投稿した人がオーナーです。未開拓を塗りつぶすほど得をします。
                 </li>
                 <li>
                   <span className="font-medium text-[var(--ink)]">オーナー特典（重要）</span>
@@ -177,15 +177,15 @@ export function TopBar({ onPost, placeCount, refreshKey = 0 }: Props) {
                 </li>
                 <li>
                   <span className="font-medium text-[var(--ink)]">チェックイン</span>
-                  …半径 {CHECKIN_RADIUS_M}m 以内で「ここへチェックイン」（ログイン不要）。ログイン中なら自分は +{POINTS.CHECKIN_SELF}pt、他人の場所ならオーナーにも +{POINTS.CHECKIN_RECEIVED}pt。ログイン時は任意でメモリー写真を残せます（次のCIで消えます）。
+                  …ログイン必須。半径 {CHECKIN_RADIUS_M}m 以内で「ここへチェックイン」。自分は +{POINTS.CHECKIN_SELF}pt、他人の場所ならオーナーにも +{POINTS.CHECKIN_RECEIVED}pt。任意でメモリー写真を残せます（次のCIで消えます）。
                 </li>
                 <li>
                   <span className="font-medium text-[var(--ink)]">みんなのメモリー</span>
-                  …各地の最新チェックイン写真一覧。不適切な写真はログインユーザーが削除できます。
+                  …ログイン必須。各地の最新チェックイン写真一覧。不適切な写真は削除できます。
                 </li>
                 <li>
                   <span className="font-medium text-[var(--ink)]">閉鎖報告</span>
-                  …遠隔でも可。1人目で黄、2人目で赤確定。3人目（報告者以外）が削除できます。
+                  …ログイン必須。遠隔でも可。1人目で黄、2人目で赤確定。3人目（報告者以外）が削除できます。
                 </li>
               </ul>
               <p className="mt-2 text-[var(--muted)]">

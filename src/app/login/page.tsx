@@ -59,7 +59,7 @@ export default async function LoginPage({ searchParams }: Props) {
         </p>
         <h1 style={{ margin: "16px 0 4px", fontSize: 18 }}>ログイン</h1>
         <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
-          地図の閲覧・チェックイン・レビューはログイン不要です。喫煙所の登録・マイページなどには
+          地図の閲覧はログイン不要です。マイページ・みんなのメモリー・チェックイン・喫煙所の登録には
           Googleアカウントが必要です。
         </p>
 

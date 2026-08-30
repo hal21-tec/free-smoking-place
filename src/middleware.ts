@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 const publicPagePaths = ["/", "/login", "/places", "/ranking"];
 
 /** Pages that always require login. */
-const authRequiredPages = ["/me", "/onboarding"];
+const authRequiredPages = ["/me", "/onboarding", "/memories"];
 
 function isPublicApi(pathname: string, method: string): boolean {
   if (pathname === "/api/google-login" || pathname.startsWith("/api/google-login/"))
@@ -13,9 +13,7 @@ function isPublicApi(pathname: string, method: string): boolean {
   if (pathname.startsWith("/api/auth")) return true;
   // Map browse: list places without login
   if (pathname === "/api/places" && method === "GET") return true;
-  if (pathname === "/api/memories" && method === "GET") return true;
-  // Check-in / review allowed for guests (API resolves actor via X-Guest-Id)
-  if (method === "POST" && /^\/api\/places\/[^/]+\/checkins$/.test(pathname)) return true;
+  // Review allowed for guests (API resolves actor via X-Guest-Id)
   if (method === "POST" && /^\/api\/places\/[^/]+\/reviews$/.test(pathname)) return true;
   return false;
 }
