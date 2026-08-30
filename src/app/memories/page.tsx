@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SITE_NAME } from "@/lib/brand";
 import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
+import { formatTimeAgo } from "@/lib/points";
 import { extractPrefAndLocality } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -61,7 +62,7 @@ export default async function MemoriesPage() {
           みんなのメモリー
         </h1>
         <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-          チェックイン時に残された最新写真です。場所ごとに1枚・次のチェックインで入れ替わります。地図上には表示されません。
+          チェックイン時に残された最新写真です。場所ごとに1枚・次のチェックインで入れ替わります。
         </p>
       </header>
 
@@ -71,47 +72,47 @@ export default async function MemoriesPage() {
         </p>
       ) : (
         <ul className="mt-6 space-y-4">
-          {rows.map((m) => (
-            <li
-              key={m.id}
-              className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-sm"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={m.imageUrl}
-                alt=""
-                className="aspect-square w-full object-cover"
-              />
-              <div className="px-3 py-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <Link
-                    href={`/?place=${m.place.id}`}
-                    className="min-w-0 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] underline-offset-2 hover:underline"
-                  >
-                    {m.place.title}
-                    {m.place.ecigOnly ? (
-                      <span className="ml-1.5 text-[10px] font-medium text-[var(--muted)]">
-                        △電子タバコのみ
-                      </span>
-                    ) : null}
-                  </Link>
-                  {(() => {
-                    const loc = extractPrefAndLocality(m.place.address);
-                    if (!loc) return null;
-                    return (
-                      <p className="shrink-0 pt-0.5 text-right text-[11px] leading-snug text-[var(--muted)]">
-                        <span className="block">{loc.prefecture}</span>
-                        {loc.locality ? <span className="block">{loc.locality}</span> : null}
+          {rows.map((m) => {
+            const loc = extractPrefAndLocality(m.place.address);
+            return (
+              <li key={m.id}>
+                <Link
+                  href={`/?place=${encodeURIComponent(m.place.id)}`}
+                  className="block overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-sm transition hover:border-[var(--accent)]/40"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={m.imageUrl}
+                    alt=""
+                    className="aspect-square w-full object-cover"
+                  />
+                  <div className="px-3 py-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)]">
+                        {m.place.title}
+                        {m.place.ecigOnly ? (
+                          <span className="ml-1.5 text-[10px] font-medium text-[var(--muted)]">
+                            △電子タバコのみ
+                          </span>
+                        ) : null}
                       </p>
-                    );
-                  })()}
-                </div>
-                <p className="mt-1 text-[11px] text-[var(--muted)]">
-                  {displayUserName(m.user.name)} · {formatTimeAgo(m.createdAt, now)}
-                </p>
-              </div>
-            </li>
-          ))}
+                      {loc ? (
+                        <p className="shrink-0 pt-0.5 text-right text-[11px] leading-snug text-[var(--muted)]">
+                          <span className="block">{loc.prefecture}</span>
+                          {loc.locality ? (
+                            <span className="block">{loc.locality}</span>
+                          ) : null}
+                        </p>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
+                      {displayUserName(m.user.name)} · {formatTimeAgo(m.createdAt, now)}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </main>

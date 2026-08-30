@@ -1,5 +1,6 @@
 import { MapApp } from "@/components/MapApp";
 import { auth } from "@/lib/auth";
+import { isPendingUsername } from "@/lib/auth-users";
 import { ensureSchema, prisma } from "@/lib/prisma";
 import { toPlaceDto, type PlaceDto } from "@/lib/places";
 import { placeDetailInclude } from "@/lib/place-query";
@@ -26,7 +27,10 @@ async function loadPlaces(userId: string | null): Promise<{ places: PlaceDto[]; 
 
 export default async function HomePage() {
   const session = await auth();
-  if (session?.user?.id && session.user.profileCompleted === false) {
+  if (
+    session?.user?.id &&
+    (session.user.profileCompleted === false || isPendingUsername(session.user.name))
+  ) {
     redirect("/onboarding");
   }
   const userId = session?.user?.id ?? null;

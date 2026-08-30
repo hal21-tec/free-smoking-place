@@ -5,7 +5,7 @@ import { POINTS } from "@/lib/points";
 import { computeBadges } from "@/lib/badges";
 import { countModerationEvents } from "@/lib/moderation-events";
 import { requireActiveUser } from "@/lib/api-guard";
-import { usernameSchema } from "@/lib/auth-users";
+import { usernameSchema, isPendingUsername } from "@/lib/auth-users";
 import { brandLabel, isValidBrandId } from "@/lib/cigarette-brands";
 
 const profilePatchSchema = z
@@ -200,6 +200,12 @@ export async function PATCH(req: Request) {
     if (!nextName || !nextBrand) {
       return NextResponse.json(
         { error: "ユーザー名と銘柄の両方を設定してください" },
+        { status: 400 },
+      );
+    }
+    if (isPendingUsername(nextName)) {
+      return NextResponse.json(
+        { error: "仮のユーザー名のままでは登録できません。別の名前を決めてください" },
         { status: 400 },
       );
     }

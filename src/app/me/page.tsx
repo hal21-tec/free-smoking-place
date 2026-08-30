@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { BadgeStatus } from "@/lib/badges";
+import { isPendingUsername } from "@/lib/auth-users";
 import { POINTS } from "@/lib/points";
 
 type MeResponse = {
@@ -119,7 +120,7 @@ export default function MePage() {
     void fetch("/api/me")
       .then((r) => r.json())
       .then((d) => {
-        if (d.user?.profileCompleted === false) {
+        if (d.user?.profileCompleted === false || isPendingUsername(d.user?.name)) {
           router.replace("/onboarding");
           return;
         }

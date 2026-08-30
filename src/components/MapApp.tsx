@@ -564,7 +564,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
                   style={{ background: "#1faa5c" }}
                   aria-hidden
                 />
-                緑＝最近チェックイン
+                緑＝1週間以内のチェックイン
               </li>
               <li className="inline-flex items-center gap-1">
                 <span
@@ -572,7 +572,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
                   style={{ background: "#e6b800" }}
                   aria-hidden
                 />
-                黄＝閉鎖1報告
+                黄＝閉鎖されてるかも？
               </li>
               <li className="inline-flex items-center gap-1">
                 <span
@@ -580,7 +580,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
                   style={{ background: "#d64545" }}
                   aria-hidden
                 />
-                赤＝閉鎖確定
+                赤＝2人が閉鎖を報告
               </li>
               <li className="inline-flex items-center gap-1">
                 <span className="text-[11px] leading-none text-[var(--ink)]" aria-hidden>

@@ -24,7 +24,11 @@ export default function OnboardingPage() {
       return;
     }
     if (status !== "authenticated") return;
-    if (session?.user?.profileCompleted) {
+    // Stay here until the user picks a real (non-placeholder) username.
+    if (
+      session?.user?.profileCompleted &&
+      !isPendingUsername(session.user.name)
+    ) {
       router.replace("/");
       return;
     }
@@ -37,7 +41,7 @@ export default function OnboardingPage() {
         setReady(true);
       })
       .catch(() => setReady(true));
-  }, [status, session?.user?.profileCompleted, router]);
+  }, [status, session?.user?.profileCompleted, session?.user?.name, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -28,7 +28,7 @@ export const CLOSURE_RADIUS_M = 100;
 export const CLAIM_RADIUS_M = 70000;
 export const CHECKIN_COOLDOWN_MS = 3 * 60 * 60 * 1000;
 /** Green marker if last check-in is within this window */
-export const TRUST_RECENT_CHECKIN_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
+export const TRUST_RECENT_CHECKIN_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
 /** 2 distinct users → confirmed closed (red) */
 export const CLOSURE_CONFIRM_REPORTS = 2;
 
