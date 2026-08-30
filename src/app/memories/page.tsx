@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MemoryCardLink } from "@/components/MemoryCardLink";
 import { SITE_NAME } from "@/lib/brand";
 import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
@@ -76,10 +77,7 @@ export default async function MemoriesPage() {
             const loc = extractPrefAndLocality(m.place.address);
             return (
               <li key={m.id}>
-                <Link
-                  href={`/?place=${encodeURIComponent(m.place.id)}`}
-                  className="block overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-sm transition hover:border-[var(--accent)]/40"
-                >
+                <MemoryCardLink href={`/?place=${encodeURIComponent(m.place.id)}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={m.imageUrl}
@@ -109,7 +107,7 @@ export default async function MemoriesPage() {
                       {displayUserName(m.user.name)} · {formatTimeAgo(m.createdAt, now)}
                     </p>
                   </div>
-                </Link>
+                </MemoryCardLink>
               </li>
             );
           })}

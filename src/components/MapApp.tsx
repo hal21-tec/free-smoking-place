@@ -240,6 +240,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
   const followUserRef = useRef(followUser);
   followUserRef.current = followUser;
   const focusedFromQuery = useRef(false);
+  const skipStartupFollow = useRef(false);
 
   const selected = useMemo(
     () => places.find((p) => p.id === selectedId) ?? null,
@@ -270,6 +271,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
     const p = places.find((x) => x.id === id);
     if (!p) return;
     focusedFromQuery.current = true;
+    skipStartupFollow.current = true;
     setSelectedId(p.id);
     setCenter({ lat: p.latitude, lng: p.longitude });
     setFocusZoom(16);
@@ -309,22 +311,17 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
     });
   };
 
-  const applyPosition = useCallback((pos: GeolocationPosition, pan: boolean) => {
-    const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    setUserPos(next);
-    if (pan) {
-      setCenter(next);
-      setFocusZoom(15);
-    }
-  }, []);
-
   const goToCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) return;
     setLocating(true);
+    skipStartupFollow.current = false;
     setFollowUser(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        applyPosition(pos, true);
+        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserPos(next);
+        setCenter(next);
+        setFocusZoom(15);
         setLocating(false);
         setError(null);
       },
@@ -334,7 +331,7 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     );
-  }, [applyPosition]);
+  }, []);
 
   // Continuous follow while walking
   useEffect(() => {
@@ -355,8 +352,24 @@ export function MapApp({ apiKey, initialPlaces, initialTotalPlaces }: Props) {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
-  // Startup: ask for location once (also seeds follow)
+  // Startup: ask for location once (also seeds follow), unless deep-linked to a place
   useEffect(() => {
+    const placeId = new URLSearchParams(window.location.search).get("place");
+    if (placeId) {
+      skipStartupFollow.current = true;
+      setFollowUser(false);
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {
+          /* keep map on linked place */
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60_000 },
+      );
+      return;
+    }
     const t = window.setTimeout(goToCurrentLocation, 300);
     return () => window.clearTimeout(t);
   }, [goToCurrentLocation]);
