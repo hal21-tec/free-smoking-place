@@ -32,6 +32,12 @@ function writeFlag(key: string) {
 }
 
 function nextPendingStep(): Step {
+  // Existing users who already finished the old rules modal: skip new prompts.
+  if (readFlag(KEY_RULES) && !readFlag(KEY_EXTERNAL) && !readFlag(KEY_HOME)) {
+    writeFlag(KEY_EXTERNAL);
+    writeFlag(KEY_HOME);
+    return null;
+  }
   if (!readFlag(KEY_EXTERNAL)) return "external";
   if (!readFlag(KEY_RULES)) return "rules";
   if (!readFlag(KEY_HOME)) return "home";
