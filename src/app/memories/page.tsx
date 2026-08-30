@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { after } from "next/server";
 import { MemoryCardLink } from "@/components/MemoryCardLink";
 import { SITE_NAME } from "@/lib/brand";
+import { backfillMissingPlaceAddresses } from "@/lib/backfill-addresses";
 import { displayUserName } from "@/lib/guest";
 import { ensureSchema, prisma } from "@/lib/prisma";
 import { formatTimeAgo } from "@/lib/points";
@@ -37,6 +39,27 @@ export default async function MemoriesPage() {
       },
       user: { select: { name: true } },
     },
+  });
+
+  const missingIds = rows
+    .filter((m) => !m.place.address)
+    .map((m) => m.place.id);
+  if (missingIds.length > 0) {
+    await backfillMissingPlaceAddresses({ placeIds: missingIds, limit: 40 });
+    const refreshed = await prisma.smokingPlace.findMany({
+      where: { id: { in: missingIds } },
+      select: { id: true, address: true },
+    });
+    const byId = new Map(refreshed.map((p) => [p.id, p.address]));
+    for (const m of rows) {
+      const next = byId.get(m.place.id);
+      if (next) m.place.address = next;
+    }
+  }
+
+  // Continue filling other places with null address after the response.
+  after(() => {
+    void backfillMissingPlaceAddresses({ limit: 30 });
   });
 
   const now = new Date();

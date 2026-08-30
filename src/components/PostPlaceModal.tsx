@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PlaceDto } from "@/lib/places";
+import { reverseGeocodeClient } from "@/lib/geocode-client";
 import { LoadingDots } from "./LoadingDots";
 
 type Props = {
@@ -106,6 +107,7 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
     setBusy(true);
     setError(null);
     try {
+      const address = await reverseGeocodeClient(coords.lat, coords.lng);
       const res = await fetch("/api/places", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -116,6 +118,7 @@ export function PostPlaceModal({ userPos, onClose, onCreated }: Props) {
           ecigOnly,
           latitude: coords.lat,
           longitude: coords.lng,
+          address,
         }),
       });
       const data = await res.json();
